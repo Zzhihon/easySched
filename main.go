@@ -157,6 +157,34 @@ func (a *AppService) DeleteTask(taskID string) error {
 	return st.DeleteTask(taskID)
 }
 
+// SetTaskDeadline marks a task's date as its due date (DDL), or clears the mark.
+// Deadlines are flagged on the calendar and stay on their date when tasks roll over.
+func (a *AppService) SetTaskDeadline(taskID string, deadline bool) (model.Task, error) {
+	st, err := a.requireStore()
+	if err != nil {
+		return model.Task{}, err
+	}
+	return st.SetTaskDeadline(taskID, deadline)
+}
+
+// UpsertDayMark adds or edits a calendar annotation that is not a to-do (a birthday, a release day).
+func (a *AppService) UpsertDayMark(in model.UpsertDayMarkInput) (model.DayMark, error) {
+	st, err := a.requireStore()
+	if err != nil {
+		return model.DayMark{}, err
+	}
+	return st.UpsertDayMark(in)
+}
+
+// DeleteDayMark removes a calendar annotation.
+func (a *AppService) DeleteDayMark(id string) error {
+	st, err := a.requireStore()
+	if err != nil {
+		return err
+	}
+	return st.DeleteDayMark(id)
+}
+
 // CarryOverTasks moves unfinished tasks from fromDate to toDate.
 func (a *AppService) CarryOverTasks(fromDate string, toDate string) (int, error) {
 	st, err := a.requireStore()

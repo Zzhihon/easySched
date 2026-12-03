@@ -294,6 +294,7 @@ func (s *Store) CreateTask(in model.CreateTaskInput) (model.Task, error) {
 		BlockID:      blockID,
 		Date:         dateStr,
 		NoRollover:   noRollover,
+		Deadline:     in.Deadline || hasDeadlineTag(tags),
 		Title:        cleanedTitle,
 		Note:         strings.TrimSpace(in.Note),
 		Done:         false,
@@ -454,7 +455,8 @@ func (s *Store) CarryOverTasks(fromDate, toDate string) (int, error) {
 	moved := 0
 	for i := range s.data.Tasks {
 		t := &s.data.Tasks[i]
-		if t.Date == fromDate && !t.Done {
+		// A deadline's date is the point of it: bulk moves leave it in place.
+		if t.Date == fromDate && !t.Done && !t.Deadline {
 			if t.OriginDate == "" {
 				t.OriginDate = t.Date
 			}
@@ -487,7 +489,7 @@ func (s *Store) RolloverOverdueTasks(toDate string, respectNoRollover bool) (int
 	moved := 0
 	for i := range s.data.Tasks {
 		t := &s.data.Tasks[i]
-		if t.Done || t.Date >= toDate {
+		if t.Done || t.Deadline || t.Date >= toDate {
 			continue
 		}
 		if respectNoRollover && t.NoRollover {
@@ -1141,6 +1143,12 @@ func MergeTags(a, b []string) []string {
 	return out
 }
 
+// hasDeadlineTag reports whether a new task is tagged #ddl, which marks its date
+// as a due date from any input box.
+func hasDeadlineTag(tags []string) bool {
+	return slices.ContainsFunc(tags, func(tag string) bool { return strings.EqualFold(tag, "ddl") })
+}
+
 func normalizeColor(c model.ColorKey) model.ColorKey {
 	if validColors[c] {
 		return c
@@ -1191,6 +1199,9 @@ func normalizeWorkspace(w model.WorkspaceSnapshot, now time.Time) model.Workspac
 	}
 	if w.TagReminders == nil {
 		w.TagReminders = []model.TagReminder{}
+	}
+	if w.DayMarks == nil {
+		w.DayMarks = []model.DayMark{}
 	}
 	if w.Inspirations == nil {
 		w.Inspirations = []model.Inspiration{}
@@ -1317,6 +1328,7 @@ func seedWorkspace(now time.Time) model.WorkspaceSnapshot {
 			},
 		},
 		Inspirations: []model.Inspiration{},
+		DayMarks:     []model.DayMark{},
 		Settings: model.AppSettings{
 			QuickShortcut: DefaultQuickShortcut,
 			ThemeMode:     model.ThemeSystem,
@@ -1335,6 +1347,7 @@ func cloneSnapshot(s model.WorkspaceSnapshot) model.WorkspaceSnapshot {
 		Notes:        make([]model.QuickNote, len(s.Notes)),
 		TagReminders: make([]model.TagReminder, len(s.TagReminders)),
 		Inspirations: make([]model.Inspiration, len(s.Inspirations)),
+		DayMarks:     slices.Clone(s.DayMarks),
 		Settings:     s.Settings,
 		KnownTags:    slices.Clone(s.KnownTags),
 	}

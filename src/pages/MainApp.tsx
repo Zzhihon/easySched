@@ -15,10 +15,12 @@ import type {
   ConvertNoteInput,
   ProjectBlock,
   SystemStatus,
+  Task,
   UpdateInspirationInput,
   UpdateNoteInput,
   UpdateStatus,
   UpdateTaskInput,
+  UpsertDayMarkInput,
   UpsertTagReminderInput,
   WorkspaceSnapshot,
 } from "../mygo";
@@ -31,16 +33,17 @@ import {
   inDesktopRuntime,
   notifyLabel,
 } from "../lib/bridge";
+import { upcomingDeadlines } from "../lib/calendar";
 import type { PaletteKey } from "../lib/colors";
 import {
   formatDateHeader,
   formatRelativeDayDistance,
   shiftDateKey,
   todayKey,
-  type DayTaskStat,
 } from "../lib/dates";
 import { TopBar } from "../components/TopBar";
-import { WeekStrip } from "../components/WeekStrip";
+import { CalendarPanel } from "../components/CalendarPanel";
+import { DeadlineStrip } from "../components/DeadlineStrip";
 import { ColorBlockCard, type LayoutMode } from "../components/ColorBlockCard";
 import { QuickNotesPanel } from "../components/QuickNotesPanel";
 import { InspirationBoard } from "../components/InspirationBoard";
@@ -310,18 +313,6 @@ export function MainApp() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [view, selectedDate, handleSelectDate]);
 
-  const taskStatsByDate = useMemo(() => {
-    const map = new Map<string, DayTaskStat>();
-    for (const t of workspace?.tasks ?? []) {
-      const curr = map.get(t.date) ?? { total: 0, done: 0, open: 0 };
-      curr.total += 1;
-      if (t.done) curr.done += 1;
-      else curr.open += 1;
-      map.set(t.date, curr);
-    }
-    return map;
-  }, [workspace?.tasks]);
-
   const blocks = useMemo(
     () => [...(workspace?.blocks ?? [])].sort((a, b) => a.order - b.order),
     [workspace?.blocks],
@@ -396,7 +387,8 @@ export function MainApp() {
     let count = 0;
     let earliest = "";
     for (const t of workspace?.tasks ?? []) {
-      if (!t.done && t.date < today) {
+      // Deadlines stay on their date: the "move to today" button does not take them.
+      if (!t.done && !t.deadline && t.date < today) {
         count += 1;
         if (!earliest || t.date < earliest) earliest = t.date;
       }
@@ -407,8 +399,13 @@ export function MainApp() {
   // Open tasks on the currently viewed historical date
   const selectedPastOpenCount = useMemo(() => {
     if (!isViewingPast) return 0;
-    return allDayTasksRaw.filter((t) => !t.done).length;
+    return allDayTasksRaw.filter((t) => !t.done && !t.deadline).length;
   }, [allDayTasksRaw, isViewingPast]);
+
+  const openDeadlines = useMemo(
+    () => upcomingDeadlines(workspace?.tasks ?? []),
+    [workspace?.tasks],
+  );
 
   const activeReminderCount = useMemo(
     () => (workspace?.tagReminders ?? []).filter((r) => r.enabled).length,
@@ -606,6 +603,37 @@ export function MainApp() {
     pushToast({ title: "已将随手记转为色块任务" });
   };
 
+  const handleAddDeadline = async (
+    date: string,
+    title: string,
+    blockId: string,
+  ) => {
+    if (!inDesktopRuntime()) return;
+    await AppService.createTask({ blockId, date, title, deadline: true });
+  };
+
+  const handleSetTaskDeadline = async (taskId: string, deadline: boolean) => {
+    if (!inDesktopRuntime()) return;
+    await AppService.setTaskDeadline(taskId, deadline);
+  };
+
+  const handleSaveDayMark = async (mark: UpsertDayMarkInput) => {
+    if (!inDesktopRuntime()) return;
+    await AppService.upsertDayMark(mark);
+  };
+
+  const handleDeleteDayMark = async (id: string) => {
+    if (!inDesktopRuntime()) return;
+    await AppService.deleteDayMark(id);
+  };
+
+  const handleJumpToTask = (task: Task) => {
+    handleSelectDate(task.date);
+    setActiveTagFilter(null);
+    setHighlightedTaskId(task.id);
+    window.setTimeout(() => setHighlightedTaskId(null), 3500);
+  };
+
   const handleCreateInspiration = async (text: string) => {
     if (!inDesktopRuntime()) return;
     try {
@@ -777,6 +805,9 @@ export function MainApp() {
       onDeleteTask={(id) => void handleDeleteTask(id)}
       onMoveTaskToToday={(id) => void handleMoveTaskToToday(id)}
       onReturnTaskToOrigin={handleReturnTaskToOrigin}
+      onSetTaskDeadline={(id, deadline) =>
+        void handleSetTaskDeadline(id, deadline)
+      }
       onQuickRecolor={handleQuickRecolor}
       onEditBlock={(b) => {
         setEditingBlock(b);
@@ -867,11 +898,24 @@ export function MainApp() {
       >
         {/* Left/Center: Daily Color-Block Board */}
         <main className="flex-1 min-w-0 h-full overflow-y-auto px-5 py-3.5 space-y-3.5">
-          {/* The one place the date is shown and changed: month calendar, week strip with task dots */}
-          <WeekStrip
+          {/* The calendar: where the date is chosen, and where deadlines and events are pinned to days */}
+          <CalendarPanel
             selectedDate={selectedDate}
-            taskStatsByDate={taskStatsByDate}
+            tasks={workspace.tasks}
+            dayMarks={workspace.dayMarks}
+            blocks={blocks}
+            isDark={isDark}
             onSelectDate={handleSelectDate}
+            onAddDeadline={handleAddDeadline}
+            onSaveMark={handleSaveDayMark}
+            onDeleteMark={(id) => void handleDeleteDayMark(id)}
+          />
+
+          <DeadlineStrip
+            deadlines={openDeadlines}
+            blocks={blocks}
+            onToggleTask={(id) => void handleToggleTask(id)}
+            onJumpToTask={handleJumpToTask}
           />
 
           {/* Calm daily summary, layout switcher & completed toggle */}

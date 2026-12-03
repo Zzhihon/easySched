@@ -7,7 +7,7 @@ import {
   type UpdateStatus,
   type ReminderNotification,
 } from "../mygo";
-import { todayKey } from "./dates";
+import { shiftDateKey, todayKey } from "./dates";
 
 export { AppService, events };
 
@@ -73,6 +73,28 @@ export function createBrowserPreviewSnapshot(): WorkspaceSnapshot {
         order: 0,
         createdAt: now,
       },
+      {
+        id: "tsk_4",
+        blockId: "blk_3",
+        date: shiftDateKey(today, 2),
+        title: "交论文终稿",
+        done: false,
+        deadline: true,
+        tags: [],
+        order: 0,
+        createdAt: now,
+      },
+      {
+        id: "tsk_5",
+        blockId: "blk_1",
+        date: shiftDateKey(today, -1),
+        title: "提交报销单",
+        done: false,
+        deadline: true,
+        tags: [],
+        order: 0,
+        createdAt: now,
+      },
     ],
     notes: [
       {
@@ -96,6 +118,10 @@ export function createBrowserPreviewSnapshot(): WorkspaceSnapshot {
         enabled: true,
         createdAt: now,
       },
+    ],
+    dayMarks: [
+      { id: "dmk_1", date: shiftDateKey(today, 1), title: "发版日", color: "rose", createdAt: now },
+      { id: "dmk_2", date: today, title: "妈妈生日", color: "amber", yearly: true, createdAt: now },
     ],
     inspirations: [
       {

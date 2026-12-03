@@ -36,6 +36,7 @@ interface ColorBlockCardProps {
   onDeleteTask: (taskId: string) => void;
   onMoveTaskToToday: (taskId: string) => void;
   onReturnTaskToOrigin: (taskId: string) => Promise<void>;
+  onSetTaskDeadline: (taskId: string, deadline: boolean) => void;
   onQuickRecolor: (block: ProjectBlock, color: PaletteKey) => Promise<void>;
   onEditBlock: (block: ProjectBlock) => void;
   onMoveBlock: (blockId: string, direction: -1 | 1) => void;
@@ -68,6 +69,7 @@ export function ColorBlockCard({
   onDeleteTask,
   onMoveTaskToToday,
   onReturnTaskToOrigin,
+  onSetTaskDeadline,
   onQuickRecolor,
   onEditBlock,
   onMoveBlock,
@@ -390,6 +392,7 @@ export function ColorBlockCard({
                   onDelete={onDeleteTask}
                   onMoveToToday={onMoveTaskToToday}
                   onReturnToOrigin={onReturnTaskToOrigin}
+                  onSetDeadline={onSetTaskDeadline}
                   onClickTag={onClickTag}
                 />
               ))

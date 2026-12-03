@@ -57,6 +57,16 @@ export interface CreateTaskInput {
   tags?: string[];
   reminderTime?: string;
   noRollover?: boolean;
+  deadline?: boolean;
+}
+
+export interface DayMark {
+  id: string;
+  date: string;
+  title: string;
+  color: ColorKey;
+  yearly?: boolean;
+  createdAt: string;
 }
 
 export interface FocusTarget {
@@ -169,6 +179,7 @@ export interface Task {
   date: string;
   originDate?: string;
   noRollover?: boolean;
+  deadline?: boolean;
   title: string;
   note?: string;
   done: boolean;
@@ -224,6 +235,14 @@ export interface UpdateTaskInput {
   noRollover?: boolean;
 }
 
+export interface UpsertDayMarkInput {
+  id?: string;
+  date: string;
+  title: string;
+  color: ColorKey;
+  yearly?: boolean;
+}
+
 export interface UpsertTagReminderInput {
   id?: string;
   tag: string;
@@ -241,6 +260,7 @@ export interface WorkspaceSnapshot {
   blocks: ProjectBlock[];
   tasks: Task[];
   notes: QuickNote[];
+  dayMarks: DayMark[];
   tagReminders: TagReminder[];
   inspirations: Inspiration[];
   settings: AppSettings;
@@ -283,6 +303,8 @@ export const AppService = {
   createTask: bind<[CreateTaskInput], Task>("AppService.CreateTask", (in_: CreateTaskInput) => [in_]),
   /** DeleteBlock removes a color block and optionally moves its tasks to another block. */
   deleteBlock: bind<[string, string], void>("AppService.DeleteBlock", (blockID: string, moveTasksToBlockID: string) => [blockID, moveTasksToBlockID]),
+  /** DeleteDayMark removes a calendar annotation. */
+  deleteDayMark: bind<[string], void>("AppService.DeleteDayMark", (id: string) => [id]),
   /** DeleteInspiration removes an inspiration and its cached images. */
   deleteInspiration: bind<[string], void>("AppService.DeleteInspiration", (id: string) => [id]),
   /** DeleteNote deletes a quick note. */
@@ -319,6 +341,11 @@ export const AppService = {
   rolloverAllOverdue: bind<[string], number>("AppService.RolloverAllOverdue", (toDate: string) => [toDate]),
   /** SetAutomaticUpdateChecks turns the background update check (after launch, then daily) on or off. */
   setAutomaticUpdateChecks: bind<[boolean], UpdateStatus>("AppService.SetAutomaticUpdateChecks", (on: boolean) => [on]),
+  /**
+   * SetTaskDeadline marks a task's date as its due date (DDL), or clears the mark.
+   * Deadlines are flagged on the calendar and stay on their date when tasks roll over.
+   */
+  setTaskDeadline: bind<[string, boolean], Task>("AppService.SetTaskDeadline", (taskID: string, deadline: boolean) => [taskID, deadline]),
   /** ShowQuickPanel summons the floating quick-capture panel from the UI. */
   showQuickPanel: bind<[], void>("AppService.ShowQuickPanel", () => []),
   /** TestTagReminder fires a real preview notification for a specific tag rule (or general test). */
@@ -348,6 +375,8 @@ export const AppService = {
   updateTask: bind<[UpdateTaskInput], Task>("AppService.UpdateTask", (in_: UpdateTaskInput) => [in_]),
   /** UpdateThemeMode applies and persists the light/dark/system theme mode. */
   updateThemeMode: bind<[ThemeMode], AppSettings>("AppService.UpdateThemeMode", (mode: ThemeMode) => [mode]),
+  /** UpsertDayMark adds or edits a calendar annotation that is not a to-do (a birthday, a release day). */
+  upsertDayMark: bind<[UpsertDayMarkInput], DayMark>("AppService.UpsertDayMark", (in_: UpsertDayMarkInput) => [in_]),
   /** UpsertTagReminder creates or updates a tag-based scheduled reminder rule. */
   upsertTagReminder: bind<[UpsertTagReminderInput], TagReminder>("AppService.UpsertTagReminder", (in_: UpsertTagReminderInput) => [in_]),
 } as const;

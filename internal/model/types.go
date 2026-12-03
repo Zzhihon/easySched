@@ -70,6 +70,7 @@ type Task struct {
 	Date            string   `json:"date"`                 // YYYY-MM-DD
 	OriginDate      string   `json:"originDate,omitempty"` // original YYYY-MM-DD before auto/manual rollover
 	NoRollover      bool     `json:"noRollover,omitempty"` // keep on its own day; never auto-rollover
+	Deadline        bool     `json:"deadline,omitempty"`   // Date is a due date (DDL): flagged on the calendar, never rolled over in bulk
 	Title           string   `json:"title"`
 	Note            string   `json:"note,omitempty"`
 	Done            bool     `json:"done"`
@@ -80,6 +81,17 @@ type Task struct {
 	Order           int      `json:"order"`
 	CreatedAt       string   `json:"createdAt"`
 	CompletedAt     string   `json:"completedAt,omitempty"`
+}
+
+// DayMark is a calendar annotation that is not a to-do: a birthday, a release
+// day, a trip. It shows on the calendar and at the top of that day's task board.
+type DayMark struct {
+	ID        string   `json:"id"`
+	Date      string   `json:"date"` // YYYY-MM-DD
+	Title     string   `json:"title"`
+	Color     ColorKey `json:"color"`
+	Yearly    bool     `json:"yearly,omitempty"` // recurs on this month and day every year
+	CreatedAt string   `json:"createdAt"`
 }
 
 // QuickNote represents a fleeting thought or memo in the always-available scratchpad ("随手记").
@@ -181,6 +193,7 @@ type WorkspaceSnapshot struct {
 	Blocks       []ProjectBlock `json:"blocks"`
 	Tasks        []Task         `json:"tasks"`
 	Notes        []QuickNote    `json:"notes"`
+	DayMarks     []DayMark      `json:"dayMarks"`
 	TagReminders []TagReminder  `json:"tagReminders"`
 	Inspirations []Inspiration  `json:"inspirations"`
 	Settings     AppSettings    `json:"settings"`
@@ -223,6 +236,16 @@ type CreateTaskInput struct {
 	Tags         []string `json:"tags,omitempty"`
 	ReminderTime string   `json:"reminderTime,omitempty"` // HH:MM
 	NoRollover   bool     `json:"noRollover,omitempty"`
+	Deadline     bool     `json:"deadline,omitempty"` // Date is a due date (DDL)
+}
+
+// UpsertDayMarkInput creates a calendar annotation, or edits one when ID is set.
+type UpsertDayMarkInput struct {
+	ID     string   `json:"id,omitempty"`
+	Date   string   `json:"date"` // YYYY-MM-DD
+	Title  string   `json:"title"`
+	Color  ColorKey `json:"color"`
+	Yearly bool     `json:"yearly,omitempty"`
 }
 
 // UpdateTaskInput holds parameters for editing an existing task.

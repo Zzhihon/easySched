@@ -3,6 +3,7 @@ import {
   ArrowRightToLine,
   CalendarOff,
   Check,
+  Flag,
   Clock,
   History,
   Pencil,
@@ -13,6 +14,7 @@ import {
 import type { ProjectBlock, Task, UpdateTaskInput } from "../mygo";
 import type { BlockPalette } from "../lib/colors";
 import { formatShortMonthDay, todayKey } from "../lib/dates";
+import { DEADLINE_TONE_INK, deadlineCountdown } from "../lib/calendar";
 import { TaskEditor } from "./TaskEditor";
 
 interface TaskItemProps {
@@ -27,6 +29,7 @@ interface TaskItemProps {
   onDelete: (taskId: string) => void;
   onMoveToToday: (taskId: string) => void;
   onReturnToOrigin: (taskId: string) => Promise<void>;
+  onSetDeadline: (taskId: string, deadline: boolean) => void;
   onClickTag: (tag: string) => void;
 }
 
@@ -44,6 +47,7 @@ export function TaskItem({
   onDelete,
   onMoveToToday,
   onReturnToOrigin,
+  onSetDeadline,
   onClickTag,
 }: TaskItemProps) {
   const [editing, setEditing] = useState(false);
@@ -121,9 +125,12 @@ export function TaskItem({
 
   const today = todayKey();
   const isRolledOver = Boolean(task.originDate && task.originDate < task.date);
-  const isPastOpen = !task.done && task.date < today;
+  // A deadline keeps its date: it is finished or re-dated, not carried to today.
+  const isPastOpen = !task.done && task.date < today && !task.deadline;
+  const deadlineInfo =
+    task.deadline && !task.done ? deadlineCountdown(task.date) : null;
   const showDayOnlyBadge = Boolean(
-    task.noRollover && !task.done && task.date >= today,
+    task.noRollover && !task.deadline && !task.done && task.date >= today,
   );
 
   return (
@@ -175,7 +182,8 @@ export function TaskItem({
                 {task.title}
               </span>
 
-              {(isRolledOver ||
+              {(task.deadline ||
+                isRolledOver ||
                 showDayOnlyBadge ||
                 task.reminderTime ||
                 task.tags.length > 0) && (
@@ -183,6 +191,22 @@ export function TaskItem({
                   className="flex flex-wrap items-center gap-1.5"
                   onClick={(e) => e.stopPropagation()}
                 >
+                  {task.deadline && (
+                    <span
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10.5px] font-semibold tabular-nums"
+                      style={{
+                        background: "var(--bg-subtle)",
+                        color: deadlineInfo
+                          ? DEADLINE_TONE_INK[deadlineInfo.tone]
+                          : "var(--text-muted)",
+                      }}
+                      title="DDL：这一天是截止日，未完成也不会被顺延走"
+                    >
+                      <Flag className="w-2.5 h-2.5" />
+                      <span>{deadlineInfo ? deadlineInfo.label : "DDL"}</span>
+                    </span>
+                  )}
+
                   {isRolledOver && (
                     <span
                       className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10.5px] font-medium tabular-nums"
@@ -289,6 +313,17 @@ export function TaskItem({
                   <Undo2 className="w-3.5 h-3.5" />
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => onSetDeadline(task.id, !task.deadline)}
+                className="p-1 rounded-md transition-colors hover:bg-[var(--bg-hover)]"
+                style={{
+                  color: task.deadline ? DEADLINE_TONE_INK.overdue : "var(--text-muted)",
+                }}
+                title={task.deadline ? "取消 DDL 标记" : "标记为 DDL（这一天是截止日）"}
+              >
+                <Flag className="w-3.5 h-3.5" />
+              </button>
               <button
                 type="button"
                 onClick={openTimePopover}

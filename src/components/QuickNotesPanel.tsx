@@ -219,7 +219,7 @@ export function QuickNotesPanel({
                     className="shrink-0 px-1.5 py-0.5 rounded-md text-[11px] font-medium transition-colors"
                     style={{
                       background: active
-                        ? "rgba(59, 130, 246, 0.16)"
+                        ? "var(--accent-soft)"
                         : "var(--bg-subtle)",
                       color: active ? "var(--accent-ink)" : "var(--text-muted)",
                     }}
@@ -301,7 +301,7 @@ export function QuickNotesPanel({
                 style={{
                   background: "var(--bg-surface)",
                   borderColor: note.pinned
-                    ? "rgba(245, 158, 11, 0.35)"
+                    ? "var(--pin-border)"
                     : "var(--border-hairline)",
                 }}
               >
@@ -330,7 +330,7 @@ export function QuickNotesPanel({
                       onClick={() => onTogglePin(note.id)}
                       className="p-1 rounded-md hover:bg-[var(--bg-hover)]"
                       style={{
-                        color: note.pinned ? "#f59e0b" : "var(--text-muted)",
+                        color: note.pinned ? "var(--pin-ink)" : "var(--text-muted)",
                       }}
                       title={note.pinned ? "取消置顶" : "置顶"}
                     >

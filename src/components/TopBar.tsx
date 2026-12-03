@@ -94,13 +94,12 @@ function SectionTabs({
             <span>{label}</span>
             {key === "inspirations" && inspirationCount > 0 && (
               <span
-                className="min-w-[16px] h-4 px-1 inline-flex items-center justify-center rounded-full text-[10px] font-semibold tabular-nums"
-                style={{
-                  background: active
-                    ? "rgba(86, 119, 163, 0.14)"
-                    : "var(--bg-hover)",
-                  color: active ? "var(--accent-ink)" : "var(--text-muted)",
-                }}
+                className="count-badge"
+                style={
+                  active
+                    ? undefined
+                    : { background: "var(--bg-hover)", color: "var(--text-muted)" }
+                }
               >
                 {inspirationCount}
               </span>
@@ -163,27 +162,30 @@ export function TopBar({
         />
       </div>
 
-      {/* Right: Core lightweight actions */}
-      <div className="titlebar-nodrag flex items-center gap-1.5">
+      {/* Right: the view's one filled action, then quiet global actions. The
+          quiet ones sit at the edge so they do not move between sections. */}
+      <div className="titlebar-nodrag flex items-center gap-1">
+        <button
+          type="button"
+          onClick={onOpenNewBlock}
+          hidden={view !== "tasks"}
+          className="btn btn-primary mr-1.5"
+        >
+          <Plus className="w-3.5 h-3.5" strokeWidth={2.4} />
+          <span>新建色块</span>
+        </button>
+
         <button
           type="button"
           onClick={onSummonQuickPanel}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors hover:bg-[var(--bg-hover)]"
-          style={{
-            borderColor: "var(--border-hairline)",
-            background: "var(--bg-surface)",
-            color: "var(--text-secondary)",
-          }}
+          className="btn"
           title={`随时呼出悬浮速记框 (${formatShortcutDisplay(quickShortcut)})`}
         >
-          <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-          <span>悬浮速记</span>
+          <Sparkles className="w-3.5 h-3.5" style={{ color: "var(--pin-ink)" }} />
+          <span>速记</span>
           <kbd
-            className="hidden sm:inline-block px-1 py-0.5 rounded text-[10px] font-mono"
-            style={{
-              background: "var(--bg-subtle)",
-              color: "var(--text-muted)",
-            }}
+            className="hidden md:inline-block px-1 py-0.5 rounded text-[10px] font-mono"
+            style={{ background: "var(--bg-subtle)", color: "var(--text-muted)" }}
           >
             {formatShortcutDisplay(quickShortcut)}
           </kbd>
@@ -191,54 +193,23 @@ export function TopBar({
 
         <button
           type="button"
-          onClick={onOpenNewBlock}
-          hidden={view !== "tasks"}
-          className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-opacity hover:opacity-90"
-          style={{
-            background: "var(--text-primary)",
-            color: "var(--bg-canvas)",
-          }}
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>新建色块</span>
-        </button>
-
-        <button
-          type="button"
           onClick={onOpenReminders}
-          className="relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors hover:bg-[var(--bg-hover)]"
-          style={{
-            borderColor: "var(--border-hairline)",
-            background: "var(--bg-surface)",
-            color: "var(--text-primary)",
-          }}
+          className="btn"
           title="配置 Tag 定时提醒、快捷键与本地备份"
         >
           <Bell className="w-3.5 h-3.5" />
           <span>提醒</span>
           {activeReminderCount > 0 && (
-            <span
-              className="inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full text-[10px] font-semibold"
-              style={{
-                background: "rgba(86, 119, 163, 0.14)",
-                color: "var(--accent-ink)",
-              }}
-            >
-              {activeReminderCount}
-            </span>
+            <span className="count-badge">{activeReminderCount}</span>
           )}
         </button>
 
         <button
           type="button"
           onClick={onCycleTheme}
-          className="p-1.5 rounded-lg border transition-colors hover:bg-[var(--bg-hover)]"
-          style={{
-            borderColor: "var(--border-hairline)",
-            background: "var(--bg-surface)",
-            color: "var(--text-secondary)",
-          }}
+          className="btn btn-icon"
           title={themeTitle}
+          aria-label={themeTitle}
         >
           <ThemeIcon className="w-3.5 h-3.5" />
         </button>

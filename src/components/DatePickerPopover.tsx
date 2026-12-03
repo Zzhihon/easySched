@@ -159,7 +159,7 @@ export function MiniCalendar({
                   <span
                     className="w-1 h-1 rounded-full"
                     style={{
-                      background: isSelected ? "var(--bg-canvas)" : "#6FA38A",
+                      background: isSelected ? "var(--bg-canvas)" : "var(--success-ink)",
                       opacity: isSelected ? 0.75 : 0.9,
                     }}
                   />
@@ -215,7 +215,7 @@ export function MiniCalendar({
             <span className="inline-flex items-center gap-1">
               <span
                 className="w-1.5 h-1.5 rounded-full"
-                style={{ background: "#6FA38A" }}
+                style={{ background: "var(--success-ink)" }}
               />
               已毕
             </span>

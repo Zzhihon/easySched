@@ -74,9 +74,9 @@ export function deadlineCountdown(dateKey: string): {
 }
 
 export const DEADLINE_TONE_INK: Record<DeadlineTone, string> = {
-  overdue: "#d1493f",
-  today: "#d1493f",
-  soon: "#c9822b",
+  overdue: "var(--danger-ink)",
+  today: "var(--danger-ink)",
+  soon: "var(--warn-ink)",
   later: "var(--text-muted)",
 };
 

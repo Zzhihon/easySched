@@ -595,7 +595,7 @@ function DayCell({
             )}
             {agenda.done > 0 && (
               <span className="inline-flex items-center gap-0.5" title={`${agenda.done} 项已完成`}>
-                <span className="w-1.5 h-1.5 rounded-full" style={{ background: "#6FA38A" }} />
+                <span className="w-1.5 h-1.5 rounded-full" style={{ background: "var(--success-ink)" }} />
                 {agenda.done}
               </span>
             )}

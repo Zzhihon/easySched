@@ -153,7 +153,7 @@ export function TodayBar({
                 style={{
                   background: "var(--bg-surface)",
                   borderColor: urgent
-                    ? `${DEADLINE_TONE_INK.overdue}55`
+                    ? "color-mix(in srgb, var(--danger-ink) 35%, transparent)"
                     : "var(--border-hairline)",
                 }}
               >

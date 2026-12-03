@@ -330,7 +330,7 @@ export function RemindersModal({
                             style={{
                               background:
                                 tag.replace(/^#+/, "") === kt
-                                  ? "rgba(59, 130, 246, 0.16)"
+                                  ? "var(--accent-soft)"
                                   : "var(--bg-surface)",
                               color:
                                 tag.replace(/^#+/, "") === kt
@@ -389,7 +389,7 @@ export function RemindersModal({
                         style={{
                           background:
                             repeat === key
-                              ? "rgba(59, 130, 246, 0.14)"
+                              ? "var(--accent-soft)"
                               : "var(--bg-surface)",
                           borderColor:
                             repeat === key
@@ -532,7 +532,7 @@ export function RemindersModal({
                           <span
                             className="px-2 py-0.5 rounded-md text-xs font-semibold"
                             style={{
-                              background: "rgba(59, 130, 246, 0.14)",
+                              background: "var(--accent-soft)",
                               color: "var(--accent-ink)",
                             }}
                           >
@@ -686,7 +686,7 @@ export function RemindersModal({
                         className="px-2.5 py-1 rounded-lg border text-xs font-mono transition-colors"
                         style={{
                           background: active
-                            ? "rgba(59, 130, 246, 0.14)"
+                            ? "var(--accent-soft)"
                             : "var(--bg-surface)",
                           borderColor: active
                             ? "var(--accent-ink)"

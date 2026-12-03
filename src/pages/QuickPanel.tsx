@@ -352,7 +352,7 @@ export function QuickPanel() {
                     className="shrink-0 px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors"
                     style={{
                       background: active
-                        ? "rgba(59, 130, 246, 0.16)"
+                        ? "var(--accent-soft)"
                         : "var(--bg-subtle)",
                       color: active ? "var(--accent-ink)" : "var(--text-muted)",
                     }}

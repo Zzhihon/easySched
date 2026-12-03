@@ -111,7 +111,7 @@ export function InspirationCard({
       style={{
         background: "var(--bg-surface)",
         borderColor: insp.pinned
-          ? "rgba(245, 158, 11, 0.35)"
+          ? "var(--pin-border)"
           : "var(--border-hairline)",
         boxShadow: "var(--shadow-card)",
         opacity: insp.tried ? 0.78 : 1,
@@ -263,7 +263,7 @@ export function InspirationCard({
             type="button"
             onClick={() => void patch({ pinned: !insp.pinned })}
             className={iconButton}
-            style={{ color: insp.pinned ? "#f59e0b" : "var(--text-muted)" }}
+            style={{ color: insp.pinned ? "var(--pin-ink)" : "var(--text-muted)" }}
             title={insp.pinned ? "取消置顶" : "置顶"}
           >
             <Pin className="w-3 h-3" />

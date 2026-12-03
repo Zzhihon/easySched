@@ -171,12 +171,6 @@ export function InspirationBoard({
   const toggleTag = (tag: string) =>
     setTagFilter((curr) => (curr?.toLowerCase() === tag.toLowerCase() ? null : tag));
 
-  const chip = (active: boolean) => ({
-    background: active ? "var(--text-primary)" : "var(--bg-surface)",
-    borderColor: active ? "var(--text-primary)" : "var(--border-hairline)",
-    color: active ? "var(--bg-canvas)" : "var(--text-secondary)",
-  });
-
   return (
     <main className="flex-1 min-w-0 h-full overflow-y-auto px-5 py-3.5 space-y-3">
       {/* Composer */}
@@ -221,8 +215,8 @@ export function InspirationBoard({
           <button
             type="button"
             onClick={() => setSourceFilter("all")}
-            className="px-2 py-0.5 rounded-full text-[11.5px] font-medium border transition-all"
-            style={chip(sourceFilter === "all")}
+            aria-pressed={sourceFilter === "all"}
+            className="chip"
           >
             全部 {inspirations.length}
           </button>
@@ -231,8 +225,8 @@ export function InspirationBoard({
               key={s}
               type="button"
               onClick={() => setSourceFilter((curr) => (curr === s ? "all" : s))}
-              className="px-2 py-0.5 rounded-full text-[11.5px] font-medium border transition-all"
-              style={chip(sourceFilter === s)}
+              aria-pressed={sourceFilter === s}
+              className="chip"
             >
               {SOURCE_LABELS[s]} {sourceCounts[s]}
             </button>
@@ -246,8 +240,8 @@ export function InspirationBoard({
               key={tag}
               type="button"
               onClick={() => toggleTag(tag)}
-              className="px-2 py-0.5 rounded-full text-[11.5px] font-medium border transition-all"
-              style={chip(tagFilter?.toLowerCase() === tag.toLowerCase())}
+              aria-pressed={tagFilter?.toLowerCase() === tag.toLowerCase()}
+              className="chip"
             >
               #{tag}
             </button>

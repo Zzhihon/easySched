@@ -80,20 +80,40 @@ export const DEADLINE_TONE_INK: Record<DeadlineTone, string> = {
   later: "var(--text-muted)",
 };
 
-/** How far ahead the "upcoming deadlines" strip looks. */
-export const DEADLINE_HORIZON_DAYS = 14;
+/** How far ahead the task board's "coming up" row looks. */
+export const DEADLINE_HORIZON_DAYS = 7;
+export const EVENT_HORIZON_DAYS = 3;
 
-/** Open deadlines that are overdue or due within the horizon, most urgent first. */
-export function upcomingDeadlines(tasks: Task[]): Task[] {
+export type UpcomingItem =
+  | { type: "deadline"; date: string; task: Task }
+  | { type: "event"; date: string; mark: DayMark };
+
+/**
+ * What the task board keeps in sight besides today: open deadlines that are
+ * overdue or due within a week, and events in the next few days. Most urgent first.
+ */
+export function upcomingItems(
+  agendaByDate: Map<string, DayAgenda>,
+  tasks: Task[],
+): UpcomingItem[] {
   const today = todayKey();
-  return tasks
+  const items: UpcomingItem[] = tasks
     .filter(
       (t) =>
         t.deadline &&
         !t.done &&
         daysBetween(today, t.date) <= DEADLINE_HORIZON_DAYS,
     )
-    .sort((a, b) => a.date.localeCompare(b.date));
+    .map((task) => ({ type: "deadline", date: task.date, task }));
+  for (let offset = 1; offset <= EVENT_HORIZON_DAYS; offset++) {
+    const dt = parseDateKey(today);
+    dt.setDate(dt.getDate() + offset);
+    const date = toDateKey(dt);
+    for (const mark of agendaOf(agendaByDate, date).marks) {
+      items.push({ type: "event", date, mark });
+    }
+  }
+  return items.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /** The same day of another month, clamped to that month's length. */

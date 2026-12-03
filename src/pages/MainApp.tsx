@@ -15,7 +15,6 @@ import type {
   ConvertNoteInput,
   ProjectBlock,
   SystemStatus,
-  Task,
   UpdateInspirationInput,
   UpdateNoteInput,
   UpdateStatus,
@@ -33,17 +32,16 @@ import {
   inDesktopRuntime,
   notifyLabel,
 } from "../lib/bridge";
-import { upcomingDeadlines } from "../lib/calendar";
+import { agendaOf, buildAgendaByDate, upcomingItems } from "../lib/calendar";
 import type { PaletteKey } from "../lib/colors";
 import {
   formatDateHeader,
-  formatRelativeDayDistance,
   shiftDateKey,
   todayKey,
 } from "../lib/dates";
 import { TopBar } from "../components/TopBar";
-import { CalendarPanel } from "../components/CalendarPanel";
-import { DeadlineStrip } from "../components/DeadlineStrip";
+import { CalendarView } from "../components/CalendarView";
+import { TodayBar } from "../components/TodayBar";
 import { ColorBlockCard, type LayoutMode } from "../components/ColorBlockCard";
 import { QuickNotesPanel } from "../components/QuickNotesPanel";
 import { InspirationBoard } from "../components/InspirationBoard";
@@ -104,15 +102,14 @@ function useResolvedDark(themeMode: string): boolean {
 }
 
 /** The two sections of the main window. */
-export type MainView = "tasks" | "inspirations";
+export type MainView = "tasks" | "calendar" | "inspirations";
 
 const VIEW_STORAGE_KEY = "schednautix:main-view";
 
 function loadStoredView(): MainView {
   try {
-    return window.localStorage.getItem(VIEW_STORAGE_KEY) === "inspirations"
-      ? "inspirations"
-      : "tasks";
+    const stored = window.localStorage.getItem(VIEW_STORAGE_KEY);
+    return stored === "inspirations" || stored === "calendar" ? stored : "tasks";
   } catch {
     return "tasks";
   }
@@ -141,6 +138,25 @@ export function MainApp() {
     null,
   );
   const [view, setView] = useState<MainView>(loadStoredView);
+  // The calendar keeps its own selected day: browsing months must not move the
+  // task board off today.
+  const [calendarDate, setCalendarDate] = useState<string>(todayKey);
+  const [today, setToday] = useState<string>(todayKey);
+
+  // The app stays open across midnight: follow the new day, taking the task
+  // board along when it was showing "today".
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const now = todayKey();
+      setToday((prev) => {
+        if (prev === now) return prev;
+        setSelectedDate((curr) => (curr === prev ? now : curr));
+        setCalendarDate((curr) => (curr === prev ? now : curr));
+        return now;
+      });
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [highlightedInspirationId, setHighlightedInspirationId] = useState<
     string | null
   >(null);
@@ -378,7 +394,6 @@ export function MainApp() {
   const progressPct =
     dayTotalCount > 0 ? Math.round((dayDoneCount / dayTotalCount) * 100) : 0;
 
-  const today = todayKey();
   const isViewingToday = selectedDate === today;
   const isViewingPast = selectedDate < today;
 
@@ -402,9 +417,15 @@ export function MainApp() {
     return allDayTasksRaw.filter((t) => !t.done && !t.deadline).length;
   }, [allDayTasksRaw, isViewingPast]);
 
-  const openDeadlines = useMemo(
-    () => upcomingDeadlines(workspace?.tasks ?? []),
-    [workspace?.tasks],
+  const agendaByDate = useMemo(
+    () => buildAgendaByDate(workspace?.tasks ?? [], workspace?.dayMarks ?? []),
+    [workspace?.tasks, workspace?.dayMarks],
+  );
+  const upcoming = useMemo(
+    () => upcomingItems(agendaByDate, workspace?.tasks ?? []),
+    // `today` is a dependency: what counts as upcoming changes at midnight.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [agendaByDate, workspace?.tasks, today],
   );
 
   const activeReminderCount = useMemo(
@@ -603,13 +624,14 @@ export function MainApp() {
     pushToast({ title: "已将随手记转为色块任务" });
   };
 
-  const handleAddDeadline = async (
+  const handleAddCalendarTask = async (
     date: string,
     title: string,
     blockId: string,
+    deadline: boolean,
   ) => {
     if (!inDesktopRuntime()) return;
-    await AppService.createTask({ blockId, date, title, deadline: true });
+    await AppService.createTask({ blockId, date, title, deadline });
   };
 
   const handleSetTaskDeadline = async (taskId: string, deadline: boolean) => {
@@ -627,11 +649,22 @@ export function MainApp() {
     await AppService.deleteDayMark(id);
   };
 
-  const handleJumpToTask = (task: Task) => {
-    handleSelectDate(task.date);
-    setActiveTagFilter(null);
-    setHighlightedTaskId(task.id);
-    window.setTimeout(() => setHighlightedTaskId(null), 3500);
+  const handleOpenCalendar = (date: string) => {
+    setCalendarDate(date);
+    handleChangeView("calendar");
+  };
+
+  const handleOpenDayInTasks = (date: string) => {
+    handleSelectDate(date);
+    handleChangeView("tasks");
+  };
+
+  // The task tab means today: an archived or future day is opened on purpose,
+  // from the calendar.
+  const handleSelectSection = (next: MainView) => {
+    if (next === "tasks") handleSelectDate(todayKey());
+    if (next === "calendar" && view !== "calendar") setCalendarDate(selectedDate);
+    handleChangeView(next);
   };
 
   const handleCreateInspiration = async (text: string) => {
@@ -845,7 +878,6 @@ export function MainApp() {
   }
 
   const selectedDateInfo = formatDateHeader(selectedDate);
-  const selectedDayRel = formatRelativeDayDistance(selectedDate);
   const dayTransitionClass =
     dateTransitionDir === "prev"
       ? "animate-day-prev"
@@ -857,7 +889,7 @@ export function MainApp() {
     <div className="h-full flex flex-col overflow-hidden">
       <TopBar
         view={view}
-        onChangeView={handleChangeView}
+        onChangeView={handleSelectSection}
         inspirationCount={workspace.inspirations.length}
         activeReminderCount={activeReminderCount}
         quickShortcut={workspace.settings.quickShortcut}
@@ -872,6 +904,22 @@ export function MainApp() {
           if (inDesktopRuntime()) void AppService.showQuickPanel();
         }}
       />
+
+      {view === "calendar" && (
+        <CalendarView
+          date={calendarDate}
+          onChangeDate={setCalendarDate}
+          tasks={workspace.tasks}
+          agendaByDate={agendaByDate}
+          blocks={blocks}
+          isDark={isDark}
+          onAddTask={handleAddCalendarTask}
+          onSaveMark={handleSaveDayMark}
+          onDeleteMark={(id) => void handleDeleteDayMark(id)}
+          onToggleTask={(id) => void handleToggleTask(id)}
+          onOpenInTasks={handleOpenDayInTasks}
+        />
+      )}
 
       {view === "inspirations" && (
         <div className="flex-1 min-h-0 flex overflow-hidden">
@@ -898,24 +946,17 @@ export function MainApp() {
       >
         {/* Left/Center: Daily Color-Block Board */}
         <main className="flex-1 min-w-0 h-full overflow-y-auto px-5 py-3.5 space-y-3.5">
-          {/* The calendar: where the date is chosen, and where deadlines and events are pinned to days */}
-          <CalendarPanel
+          {/* Which day this is, what is pinned to it, and what is coming up */}
+          <TodayBar
             selectedDate={selectedDate}
-            tasks={workspace.tasks}
-            dayMarks={workspace.dayMarks}
+            isToday={isViewingToday}
+            marks={agendaOf(agendaByDate, selectedDate).marks}
+            upcoming={upcoming}
             blocks={blocks}
             isDark={isDark}
-            onSelectDate={handleSelectDate}
-            onAddDeadline={handleAddDeadline}
-            onSaveMark={handleSaveDayMark}
-            onDeleteMark={(id) => void handleDeleteDayMark(id)}
-          />
-
-          <DeadlineStrip
-            deadlines={openDeadlines}
-            blocks={blocks}
+            onBackToToday={() => handleSelectDate(todayKey())}
             onToggleTask={(id) => void handleToggleTask(id)}
-            onJumpToTask={handleJumpToTask}
+            onOpenCalendar={handleOpenCalendar}
           />
 
           {/* Calm daily summary, layout switcher & completed toggle */}
@@ -935,26 +976,6 @@ export function MainApp() {
                 </span>
               </div>
 
-              {!isViewingToday && (
-                <span
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium"
-                  style={{
-                    background:
-                      selectedDayRel.diffDays < 0
-                        ? "var(--tone-past-bg)"
-                        : "var(--tone-future-bg)",
-                    color:
-                      selectedDayRel.diffDays < 0
-                        ? "var(--tone-past-ink)"
-                        : "var(--tone-future-ink)",
-                  }}
-                >
-                  <span>
-                    {selectedDayRel.diffDays < 0 ? "历史日期" : "未来日程"} ·{" "}
-                    {selectedDayRel.label}
-                  </span>
-                </span>
-              )}
 
               {dayTotalCount > 0 && (
                 <div

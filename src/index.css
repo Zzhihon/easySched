@@ -196,3 +196,29 @@ textarea {
 .animate-inspiration-flash {
   animation: inspirationFlash 2.4s ease-out;
 }
+
+/* Section switcher in the title bar */
+.section-tab-thumb {
+  transition:
+    left 240ms cubic-bezier(0.3, 0.7, 0.2, 1),
+    width 240ms cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+.section-tab {
+  transition: color 160ms ease;
+}
+
+.section-tab:not([aria-selected="true"]):hover {
+  color: var(--text-secondary) !important;
+}
+
+.section-tab:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section-tab-thumb {
+    transition: none;
+  }
+}

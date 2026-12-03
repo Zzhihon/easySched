@@ -1,5 +1,7 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   Bell,
+  CalendarDays,
   Lightbulb,
   ListTodo,
   Monitor,
@@ -10,12 +12,105 @@ import {
 } from "lucide-react";
 import { formatShortcutDisplay } from "../lib/dates";
 
-type MainView = "tasks" | "inspirations";
+type MainView = "tasks" | "calendar" | "inspirations";
 
 const VIEW_TABS: { key: MainView; label: string; Icon: typeof ListTodo }[] = [
   { key: "tasks", label: "任务", Icon: ListTodo },
+  { key: "calendar", label: "日历", Icon: CalendarDays },
   { key: "inspirations", label: "灵感集", Icon: Lightbulb },
 ];
+
+/**
+ * The section switcher: a segmented control whose thumb slides to the active
+ * section instead of jumping.
+ */
+function SectionTabs({
+  view,
+  onChangeView,
+  inspirationCount,
+}: {
+  view: MainView;
+  onChangeView: (view: MainView) => void;
+  inspirationCount: number;
+}) {
+  const tabRefs = useRef(new Map<MainView, HTMLButtonElement>());
+  const [thumb, setThumb] = useState<{ left: number; width: number } | null>(
+    null,
+  );
+
+  // Measured rather than computed: labels differ in width, and the count changes it.
+  useLayoutEffect(() => {
+    const el = tabRefs.current.get(view);
+    if (el) setThumb({ left: el.offsetLeft, width: el.offsetWidth });
+  }, [view, inspirationCount]);
+
+  return (
+    <div
+      className="relative inline-flex items-center h-8 p-[3px] rounded-[11px]"
+      style={{
+        background: "var(--bg-subtle)",
+        boxShadow: "inset 0 0 0 1px var(--border-hairline)",
+      }}
+      role="tablist"
+      aria-label="板块"
+    >
+      {thumb && (
+        <span
+          aria-hidden
+          className="section-tab-thumb absolute top-[3px] bottom-[3px] rounded-lg"
+          style={{
+            left: thumb.left,
+            width: thumb.width,
+            background: "var(--bg-surface)",
+            boxShadow:
+              "0 0 0 1px var(--border-hairline), 0 1px 2px rgba(0, 0, 0, 0.08)",
+          }}
+        />
+      )}
+      {VIEW_TABS.map(({ key, label, Icon }) => {
+        const active = view === key;
+        return (
+          <button
+            key={key}
+            ref={(el) => {
+              if (el) tabRefs.current.set(key, el);
+              else tabRefs.current.delete(key);
+            }}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChangeView(key)}
+            className="section-tab relative z-10 inline-flex items-center gap-1.5 h-full px-3 rounded-lg text-[12.5px] leading-none"
+            style={{
+              color: active ? "var(--text-primary)" : "var(--text-muted)",
+              fontWeight: active ? 600 : 500,
+            }}
+          >
+            <Icon
+              className="w-[14px] h-[14px]"
+              strokeWidth={active ? 2.2 : 1.9}
+              style={{ color: active ? "var(--accent-ink)" : "currentColor" }}
+            />
+            <span>{label}</span>
+            {key === "inspirations" && inspirationCount > 0 && (
+              <span
+                className="min-w-[16px] h-4 px-1 inline-flex items-center justify-center rounded-full text-[10px] font-semibold tabular-nums"
+                style={{
+                  background: active
+                    ? "rgba(86, 119, 163, 0.14)"
+                    : "var(--bg-hover)",
+                  color: active ? "var(--accent-ink)" : "var(--text-muted)",
+                }}
+              >
+                {inspirationCount}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 interface TopBarProps {
   view: MainView;
@@ -59,44 +154,13 @@ export function TopBar({
         background: "var(--bg-canvas)",
       }}
     >
-      {/* Left: section switcher. The date lives in the task board's week strip. */}
-      <div className="titlebar-nodrag flex items-center gap-2">
-        <div
-          className="inline-flex items-center p-0.5 rounded-xl border"
-          style={{
-            background: "var(--bg-subtle)",
-            borderColor: "var(--border-hairline)",
-          }}
-          role="tablist"
-          aria-label="板块"
-        >
-          {VIEW_TABS.map(({ key, label, Icon }) => {
-            const active = view === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => onChangeView(key)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-all"
-                style={{
-                  background: active ? "var(--bg-surface)" : "transparent",
-                  color: active ? "var(--text-primary)" : "var(--text-muted)",
-                  boxShadow: active ? "var(--shadow-card)" : "none",
-                }}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{label}</span>
-                {key === "inspirations" && inspirationCount > 0 && (
-                  <span className="tabular-nums opacity-60">
-                    {inspirationCount}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+      {/* Left: section switcher */}
+      <div className="titlebar-nodrag flex items-center">
+        <SectionTabs
+          view={view}
+          onChangeView={onChangeView}
+          inspirationCount={inspirationCount}
+        />
       </div>
 
       {/* Right: Core lightweight actions */}

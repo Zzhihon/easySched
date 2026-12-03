@@ -130,7 +130,8 @@ export function LinkPreviewCard({
   useEffect(() => setImageGone(false), [imageKey]);
   const hideImage = useCallback(() => setImageGone(true), []);
   const accent = SOURCE_ACCENTS[source];
-  const frame = "relative rounded-xl pl-3 pr-2.5 py-2 overflow-hidden";
+  const frame =
+    "relative rounded-xl border pl-3.5 pr-2.5 py-2.5 overflow-hidden";
   const bar = (
     <span
       className="absolute left-0 top-0 bottom-0 w-[3px]"
@@ -141,7 +142,13 @@ export function LinkPreviewCard({
   if (preview.state !== "ready") {
     const pending = preview.state === "pending";
     return (
-      <div className={frame} style={{ background: "var(--bg-subtle)" }}>
+      <div
+        className={frame}
+        style={{
+          background: "var(--bg-subtle)",
+          borderColor: "var(--border-hairline)",
+        }}
+      >
         {bar}
         <div
           className="flex items-center gap-1.5 text-[11.5px] font-medium"
@@ -205,7 +212,13 @@ export function LinkPreviewCard({
     (source === "x" && Boolean(published));
 
   return (
-    <div className={frame} style={{ background: "var(--bg-subtle)" }}>
+    <div
+      className={frame}
+      style={{
+        background: "var(--bg-subtle)",
+        borderColor: "var(--border-hairline)",
+      }}
+    >
       {bar}
 
       {/* Site and author */}
@@ -292,13 +305,14 @@ export function LinkPreviewCard({
         <button
           type="button"
           onClick={onOpen}
-          className="relative mt-2 block w-full overflow-hidden rounded-lg"
+          className="group/img relative mt-2 block w-full overflow-hidden rounded-lg border cursor-pointer"
+          style={{ borderColor: "var(--border-hairline)" }}
           title="在浏览器中打开"
         >
           <FallbackImage
             sources={imageSources}
             alt={preview.title || "链接配图"}
-            className="block w-full max-h-72 object-cover"
+            className="block w-full max-h-72 object-cover transition-transform duration-300 group-hover/img:scale-[1.015]"
             onExhausted={hideImage}
           />
           {preview.hasVideo && (

@@ -8,7 +8,6 @@ import {
   LayoutDashboard,
   LayoutGrid,
   Rows3,
-  X,
 } from "lucide-react";
 import type {
   ConvertNoteInput,
@@ -891,6 +890,7 @@ export function MainApp() {
         onChangeView={handleSelectSection}
         inspirationCount={workspace.inspirations.length}
         activeReminderCount={activeReminderCount}
+        hasUpdate={Boolean(updateStatus?.availableVersion)}
         quickShortcut={workspace.settings.quickShortcut}
         themeMode={themeMode}
         onCycleTheme={handleCycleTheme}
@@ -944,7 +944,7 @@ export function MainApp() {
         hidden={view !== "tasks"}
       >
         {/* Left/Center: Daily Color-Block Board */}
-        <main className="flex-1 min-w-0 h-full overflow-y-auto px-5 py-3.5 space-y-3.5">
+        <main className="flex-1 min-w-0 h-full overflow-y-auto px-5 py-4 space-y-4">
           {/* Which day this is, what is pinned to it, and what is coming up */}
           <TodayBar
             selectedDate={selectedDate}
@@ -958,15 +958,20 @@ export function MainApp() {
             onOpenCalendar={handleOpenCalendar}
           />
 
-          {/* Calm daily summary, layout switcher & completed toggle */}
-          <div className="flex items-start justify-between gap-3">
+          {/* Calm daily summary, tag filters & layout controls */}
+          <div className="flex items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 min-w-0">
               <div
-                className="flex items-center gap-1.5 text-xs font-medium mr-0.5"
-                style={{ color: "var(--text-secondary)" }}
+                className="inline-flex items-center gap-1.5 text-[12px] font-medium tabular-nums"
+                style={{
+                  color:
+                    dayTotalCount > 0 && progressPct === 100
+                      ? "var(--success-ink)"
+                      : "var(--text-secondary)",
+                }}
               >
                 <CheckCircle2
-                  className="w-3.5 h-3.5"
+                  className="w-3.5 h-3.5 shrink-0"
                   style={{ color: "var(--success-ink)" }}
                 />
                 <span>
@@ -974,22 +979,24 @@ export function MainApp() {
                     ? isViewingToday
                       ? "今日暂无待办"
                       : `${selectedDateInfo.main}暂无待办`
-                    : `${isViewingToday ? "今日" : selectedDateInfo.main} · 已完成 ${dayDoneCount} / ${dayTotalCount}`}
+                    : `${isViewingToday ? "今日" : selectedDateInfo.main} · ${dayDoneCount} / ${dayTotalCount}`}
                 </span>
               </div>
 
-
               {dayTotalCount > 0 && (
                 <div
-                  className="w-20 h-1.5 rounded-full overflow-hidden"
+                  className="w-16 h-[5px] rounded-full overflow-hidden"
                   style={{ background: "var(--bg-subtle)" }}
+                  title={`完成度 ${progressPct}%`}
                 >
                   <div
                     className="h-full rounded-full transition-all duration-300"
                     style={{
                       width: `${progressPct}%`,
                       background:
-                        progressPct === 100 ? "var(--success-ink)" : "var(--accent-ink)",
+                        progressPct === 100
+                          ? "var(--success-ink)"
+                          : "var(--accent-solid)",
                     }}
                   />
                 </div>
@@ -1001,16 +1008,12 @@ export function MainApp() {
                   <button
                     type="button"
                     onClick={() => void handleRolloverAllOverdue()}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-medium border transition-colors hover:bg-[var(--bg-hover)]"
-                    style={{
-                      background: "var(--bg-surface)",
-                      borderColor: "var(--border-hairline)",
-                      color: "var(--accent-ink)",
-                    }}
+                    className="chip"
+                    style={{ color: "var(--accent-ink)" }}
                     title={`最早起源于 ${pastOpenSummary.earliest}`}
                   >
                     <span>
-                      往期有 {pastOpenSummary.count} 项未完成 · 移到今天
+                      往期 {pastOpenSummary.count} 项未完成 · 移到今天
                     </span>
                     <ArrowRight className="w-3 h-3" />
                   </button>
@@ -1020,22 +1023,19 @@ export function MainApp() {
                 <button
                   type="button"
                   onClick={() => void handleCarryOverSelectedDay()}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-medium border transition-colors hover:bg-[var(--bg-hover)]"
-                  style={{
-                    background: "var(--bg-surface)",
-                    borderColor: "var(--border-hairline)",
-                    color: "var(--accent-ink)",
-                  }}
+                  className="chip"
+                  style={{ color: "var(--accent-ink)" }}
                 >
-                  <span>将该日 {selectedPastOpenCount} 项未完成移到今天</span>
+                  <span>将 {selectedPastOpenCount} 项未完成移到今天</span>
                   <ArrowRight className="w-3 h-3" />
                 </button>
               )}
 
               {workspace.knownTags.length > 0 && (
                 <span
-                  className="h-3.5 w-px"
-                  style={{ background: "var(--border-strong)" }}
+                  className="mx-0.5 h-3.5 w-px"
+                  style={{ background: "var(--border-hairline)" }}
+                  aria-hidden
                 />
               )}
               {workspace.knownTags.map((tag) => {
@@ -1069,14 +1069,10 @@ export function MainApp() {
               })}
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="shrink-0 flex items-center gap-1.5">
               {/* 4-Mode Color Block Arrangement Switcher */}
               <div
-                className="inline-flex items-center p-0.5 rounded-xl border"
-                style={{
-                  background: "var(--bg-subtle)",
-                  borderColor: "var(--border-hairline)",
-                }}
+                className="segmented"
                 role="group"
                 aria-label="色块排列方式"
               >
@@ -1089,16 +1085,7 @@ export function MainApp() {
                       onClick={() => void handleUpdateLayout(key)}
                       title={title}
                       aria-pressed={active}
-                      className="inline-flex items-center justify-center w-7 h-6 rounded-lg transition-all"
-                      style={{
-                        background: active
-                          ? "var(--bg-surface)"
-                          : "transparent",
-                        color: active
-                          ? "var(--text-primary)"
-                          : "var(--text-muted)",
-                        boxShadow: active ? "var(--shadow-card)" : "none",
-                      }}
+                      className="segmented-item !w-7 !px-0"
                     >
                       <Icon className="w-3.5 h-3.5" />
                       <span className="sr-only">{label}</span>
@@ -1110,24 +1097,25 @@ export function MainApp() {
               <button
                 type="button"
                 onClick={() => setHideCompleted((v) => !v)}
-                className="btn btn-icon"
+                className="btn btn-sm btn-icon"
                 style={{
-                  height: 28,
-                  width: 28,
-                  color: hideCompleted ? "var(--accent-ink)" : "var(--text-muted)",
+                  color: hideCompleted
+                    ? "var(--accent-ink)"
+                    : "var(--text-muted)",
                   background: hideCompleted ? "var(--accent-soft)" : undefined,
                 }}
                 aria-pressed={hideCompleted}
-                title={hideCompleted ? "已隐藏已完成任务，点击显示" : "隐藏已完成任务"}
+                title={
+                  hideCompleted ? "已隐藏已完成任务，点击显示" : "隐藏已完成任务"
+                }
+                aria-label={
+                  hideCompleted ? "显示已完成任务" : "隐藏已完成任务"
+                }
               >
                 {hideCompleted ? (
-                  <>
-                    <Eye className="w-3.5 h-3.5" />
-                  </>
+                  <Eye className="w-3.5 h-3.5" />
                 ) : (
-                  <>
-                    <EyeOff className="w-3.5 h-3.5" />
-                  </>
+                  <EyeOff className="w-3.5 h-3.5" />
                 )}
               </button>
             </div>
@@ -1224,6 +1212,7 @@ export function MainApp() {
                 .length
             : 0
         }
+        isDark={isDark}
         onClose={() => setDeletingBlock(null)}
         onConfirm={handleDeleteBlockConfirm}
       />

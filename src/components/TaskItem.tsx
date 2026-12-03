@@ -63,8 +63,15 @@ export function TaskItem({
         setShowTimePicker(false);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowTimePicker(false);
+    };
     document.addEventListener("mousedown", onDocDown);
-    return () => document.removeEventListener("mousedown", onDocDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onDocDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, [showTimePicker]);
 
   const openTimePopover = () => {
@@ -130,13 +137,15 @@ export function TaskItem({
   const isPastOpen = !task.done && task.date < today && !task.deadline;
   const deadlineInfo =
     task.deadline && !task.done ? deadlineCountdown(task.date) : null;
+  const urgentDeadline =
+    deadlineInfo?.tone === "overdue" || deadlineInfo?.tone === "today";
   const showDayOnlyBadge = Boolean(
     task.noRollover && !task.deadline && !task.done && task.date >= today,
   );
 
   return (
     <div
-      className="group relative rounded-xl px-2 py-2 transition-colors hover:bg-black/[0.025] dark:hover:bg-white/[0.03]"
+      className="group relative rounded-xl px-2 py-2 transition-colors hover:bg-[var(--bg-hover)]"
       style={{
         background: highlighted
           ? isDark
@@ -146,19 +155,22 @@ export function TaskItem({
       }}
     >
       <div className="flex items-start gap-2.5">
-        {/* Custom circular checkbox */}
+        {/* Tactile circular checkbox */}
         <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
             onToggle(task.id);
           }}
-          className="mt-[2px] shrink-0 w-[18px] h-[18px] rounded-full border-[1.75px] flex items-center justify-center transition-all"
+          className={`task-check mt-[2px] shrink-0 w-[18px] h-[18px] rounded-full border-[1.75px] flex items-center justify-center cursor-pointer ${
+            task.done ? "animate-check-pop" : ""
+          }`}
           style={{
-            borderColor: task.done ? palette.accent : `${palette.accent}99`,
+            borderColor: task.done ? palette.accent : `${palette.accent}aa`,
             background: task.done ? palette.accent : "transparent",
           }}
           title={task.done ? "标记为未完成" : "标记为已完成"}
+          aria-label={task.done ? `取消完成：${task.title}` : `完成：${task.title}`}
         >
           {task.done && <Check className="w-3 h-3 text-white stroke-[2.75]" />}
         </button>
@@ -172,11 +184,11 @@ export function TaskItem({
           }}
         >
           <div>
-            {/* Title and meta pills (origin date, reminder, tags) share one row; pills wrap only when the title leaves no room */}
+            {/* Title and meta pills share one row; pills wrap only when needed */}
             <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1">
               <span
                 className={`text-[13.5px] leading-[1.45] break-words transition-opacity ${
-                  task.done ? "line-through opacity-50" : ""
+                  task.done ? "line-through opacity-45" : ""
                 }`}
                 style={{ color: "var(--text-primary)" }}
               >
@@ -196,7 +208,11 @@ export function TaskItem({
                     <span
                       className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10.5px] font-semibold tabular-nums"
                       style={{
-                        background: "var(--bg-subtle)",
+                        background: urgentDeadline
+                          ? "var(--danger-soft)"
+                          : deadlineInfo?.tone === "soon"
+                            ? "var(--warn-soft)"
+                            : "var(--bg-subtle)",
                         color: deadlineInfo
                           ? DEADLINE_TONE_INK[deadlineInfo.tone]
                           : "var(--text-muted)",
@@ -240,11 +256,9 @@ export function TaskItem({
                     <button
                       type="button"
                       onClick={openTimePopover}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-medium tabular-nums transition-opacity hover:opacity-80"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-medium tabular-nums cursor-pointer transition-opacity hover:opacity-80"
                       style={{
-                        background: isDark
-                          ? "rgba(255, 255, 255, 0.08)"
-                          : "rgba(28, 25, 23, 0.06)",
+                        background: "var(--bg-subtle)",
                         color: task.done
                           ? "var(--text-muted)"
                           : "var(--text-secondary)",
@@ -264,7 +278,7 @@ export function TaskItem({
                       key={tag}
                       type="button"
                       onClick={() => onClickTag(tag)}
-                      className="px-1.5 py-0.5 rounded-md text-[11px] font-medium transition-opacity hover:opacity-80"
+                      className="px-1.5 py-0.5 rounded-md text-[11px] font-medium cursor-pointer transition-opacity hover:opacity-80"
                       style={{
                         background: isDark
                           ? palette.accentSoftDark
@@ -282,23 +296,19 @@ export function TaskItem({
               )}
             </div>
 
-            {/* Hover action icons — float over the row's right edge so they reserve no width from the title and pills */}
+            {/* Hover action toolbar — floats over right edge without stealing title width */}
             <div
-              className="absolute right-1.5 top-1 z-10 flex items-center gap-0.5 p-0.5 rounded-lg border opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition-opacity"
-              style={{
-                background: "var(--bg-surface)",
-                borderColor: "var(--border-hairline)",
-                boxShadow: "var(--shadow-card)",
-              }}
+              className="popover-card absolute right-1.5 top-1 z-10 flex items-center gap-0.5 p-0.5 rounded-lg opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition-opacity"
               onClick={(e) => e.stopPropagation()}
             >
               {isPastOpen && (
                 <button
                   type="button"
                   onClick={() => onMoveToToday(task.id)}
-                  className="p-1 rounded-md transition-colors hover:bg-[var(--bg-hover)]"
+                  className="btn btn-xs btn-icon"
                   style={{ color: "var(--accent-ink)" }}
                   title="移到今天继续"
+                  aria-label="移到今天继续"
                 >
                   <ArrowRightToLine className="w-3.5 h-3.5" />
                 </button>
@@ -307,9 +317,9 @@ export function TaskItem({
                 <button
                   type="button"
                   onClick={() => void onReturnToOrigin(task.id)}
-                  className="p-1 rounded-md transition-colors hover:bg-[var(--bg-hover)]"
-                  style={{ color: "var(--text-muted)" }}
+                  className="btn btn-xs btn-icon"
                   title={`退回原日 (${formatShortMonthDay(task.originDate!)}) 并仅限当日`}
+                  aria-label="退回原日并仅限当日"
                 >
                   <Undo2 className="w-3.5 h-3.5" />
                 </button>
@@ -317,24 +327,32 @@ export function TaskItem({
               <button
                 type="button"
                 onClick={() => onSetDeadline(task.id, !task.deadline)}
-                className="p-1 rounded-md transition-colors hover:bg-[var(--bg-hover)]"
+                className="btn btn-xs btn-icon"
                 style={{
-                  color: task.deadline ? DEADLINE_TONE_INK.overdue : "var(--text-muted)",
+                  color: task.deadline
+                    ? DEADLINE_TONE_INK.overdue
+                    : "var(--text-muted)",
                 }}
-                title={task.deadline ? "取消 DDL 标记" : "标记为 DDL（这一天是截止日）"}
+                title={
+                  task.deadline
+                    ? "取消 DDL 标记"
+                    : "标记为 DDL（这一天是截止日）"
+                }
+                aria-label={task.deadline ? "取消 DDL 标记" : "标记为 DDL"}
               >
                 <Flag className="w-3.5 h-3.5" />
               </button>
               <button
                 type="button"
                 onClick={openTimePopover}
-                className="p-1 rounded-md transition-colors hover:bg-[var(--bg-hover)]"
+                className="btn btn-xs btn-icon"
                 style={{
                   color: task.reminderTime
                     ? palette.accent
                     : "var(--text-muted)",
                 }}
                 title="快速设置提醒时间"
+                aria-label="快速设置提醒时间"
               >
                 <Clock className="w-3.5 h-3.5" />
               </button>
@@ -344,18 +362,18 @@ export function TaskItem({
                   setShowTimePicker(false);
                   setEditing(true);
                 }}
-                className="p-1 rounded-md transition-colors hover:bg-[var(--bg-hover)]"
-                style={{ color: "var(--text-muted)" }}
+                className="btn btn-xs btn-icon"
                 title="编辑任务"
+                aria-label="编辑任务"
               >
                 <Pencil className="w-3.5 h-3.5" />
               </button>
               <button
                 type="button"
                 onClick={() => onDelete(task.id)}
-                className="p-1 rounded-md transition-colors hover:bg-red-500/10 hover:text-red-500"
-                style={{ color: "var(--text-muted)" }}
+                className="btn btn-xs btn-icon btn-danger"
                 title="删除任务"
+                aria-label="删除任务"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -371,17 +389,12 @@ export function TaskItem({
             </p>
           )}
 
-          {/* Quick inline reminder popover (clean custom HH:MM, no native gray chrome) */}
+          {/* Quick inline reminder popover */}
           {showTimePicker && (
             <div
               ref={timePopoverRef}
               onClick={(e) => e.stopPropagation()}
-              className="mt-2 p-2.5 rounded-xl border animate-fade-slide space-y-2"
-              style={{
-                background: "var(--bg-surface)",
-                borderColor: "var(--border-hairline)",
-                boxShadow: "var(--shadow-float)",
-              }}
+              className="popover-card mt-2 p-2.5 rounded-xl animate-fade-slide space-y-2"
             >
               <div className="flex flex-wrap items-center gap-1.5">
                 {QUICK_TIMES.map((qt) => {
@@ -391,17 +404,13 @@ export function TaskItem({
                       key={qt}
                       type="button"
                       onClick={() => void handleQuickReminder(qt)}
-                      className="px-2 py-1 rounded-lg text-[11px] font-medium tabular-nums transition-colors hover:bg-[var(--bg-hover)]"
+                      className="px-2 py-1 rounded-lg text-[11px] font-medium tabular-nums cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
                       style={{
                         background: active
-                          ? isDark
-                            ? palette.accentSoftDark
-                            : palette.accentSoftLight
+                          ? "var(--accent-soft)"
                           : "var(--bg-subtle)",
                         color: active
-                          ? isDark
-                            ? palette.headerInkDark
-                            : palette.headerInkLight
+                          ? "var(--accent-ink)"
                           : "var(--text-secondary)",
                       }}
                     >
@@ -432,12 +441,7 @@ export function TaskItem({
                         applyCustomQuickTime();
                       }
                     }}
-                    className="w-8 text-center py-0.5 rounded-md border text-[11.5px] font-medium tabular-nums outline-none"
-                    style={{
-                      background: "var(--bg-canvas)",
-                      borderColor: "var(--border-hairline)",
-                      color: "var(--text-primary)",
-                    }}
+                    className="field !w-8 !h-6 !px-0 text-center !text-[11.5px] font-medium tabular-nums"
                     aria-label="小时"
                   />
                   <span
@@ -462,19 +466,13 @@ export function TaskItem({
                         applyCustomQuickTime();
                       }
                     }}
-                    className="w-8 text-center py-0.5 rounded-md border text-[11.5px] font-medium tabular-nums outline-none"
-                    style={{
-                      background: "var(--bg-canvas)",
-                      borderColor: "var(--border-hairline)",
-                      color: "var(--text-primary)",
-                    }}
+                    className="field !w-8 !h-6 !px-0 text-center !text-[11.5px] font-medium tabular-nums"
                     aria-label="分钟"
                   />
                   <button
                     type="button"
                     onClick={applyCustomQuickTime}
-                    className="ml-1 px-2 py-0.5 rounded-md text-[11px] font-medium text-white"
-                    style={{ background: palette.accent }}
+                    className="btn btn-xs btn-primary ml-1"
                   >
                     设定
                   </button>
@@ -485,7 +483,8 @@ export function TaskItem({
                     <button
                       type="button"
                       onClick={() => void handleQuickReminder("")}
-                      className="text-[11px] px-1.5 py-0.5 rounded-md hover:bg-red-500/10 text-red-500"
+                      className="btn btn-xs btn-danger"
+                      style={{ color: "var(--danger-ink)" }}
                     >
                       移除
                     </button>
@@ -493,8 +492,9 @@ export function TaskItem({
                   <button
                     type="button"
                     onClick={() => setShowTimePicker(false)}
-                    className="p-0.5 rounded hover:bg-[var(--bg-hover)]"
-                    style={{ color: "var(--text-muted)" }}
+                    className="btn btn-xs btn-icon"
+                    title="关闭"
+                    aria-label="关闭"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>

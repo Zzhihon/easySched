@@ -4,80 +4,176 @@
 
 :root {
   color-scheme: light dark;
-  --bg-canvas: #f7f6f3;
+
+  /* Surface ladder — warm ivory paper (Anthropic / Todoist inspired) */
+  --bg-canvas: #f6f4ef;
+  --bg-sidebar: #faf9f5;
   --bg-surface: #ffffff;
-  --bg-subtle: #f1efe9;
-  --bg-hover: rgba(28, 25, 23, 0.045);
-  --border-hairline: rgba(28, 25, 23, 0.085);
-  --border-strong: rgba(28, 25, 23, 0.15);
-  --text-primary: #1c1917;
-  --text-secondary: #57534e;
-  --text-muted: #8a837b;
-  --accent-ink: #5677a3;
-  --accent-soft: rgba(86, 119, 163, 0.13);
-  --success-ink: #5f957b;
-  --danger-ink: #cf4a40;
-  --warn-ink: #b9772a;
-  --pin-ink: #e0961a;
-  --pin-border: rgba(224, 150, 26, 0.38);
-  --tone-past-bg: rgba(179, 159, 130, 0.17);
-  --tone-past-ink: #725b3e;
-  --tone-future-bg: rgba(111, 163, 138, 0.16);
-  --tone-future-ink: #385e4b;
-  --shadow-card: 0 1px 2px rgba(28, 25, 23, 0.03), 0 3px 10px rgba(28, 25, 23, 0.025);
-  --shadow-float: 0 14px 36px rgba(28, 25, 23, 0.12), 0 2px 8px rgba(28, 25, 23, 0.05);
+  --bg-subtle: #eeebe3;
+  --bg-hover: rgba(26, 24, 21, 0.048);
+  --bg-active: rgba(26, 24, 21, 0.085);
+
+  /* Borders & top-edge specular gleam */
+  --border-hairline: rgba(26, 24, 21, 0.085);
+  --border-strong: rgba(26, 24, 21, 0.16);
+  --surface-highlight: rgba(255, 255, 255, 0.85);
+
+  /* Ink hierarchy — warm espresso charcoal */
+  --text-primary: #1a1815;
+  --text-secondary: #54504a;
+  --text-muted: #888278;
+
+  /* Fountain-pen slate-indigo interactive accent */
+  --accent-ink: #3d689e;
+  --accent-solid: #3d689e;
+  --on-accent: #ffffff;
+  --accent-soft: rgba(61, 104, 158, 0.115);
+  --accent-ring: rgba(61, 104, 158, 0.24);
+
+  /* Semantic inks & washes */
+  --success-ink: #3c8262;
+  --success-soft: rgba(60, 130, 98, 0.12);
+  --danger-ink: #c84339;
+  --danger-solid: #c84339;
+  --danger-soft: rgba(200, 67, 57, 0.11);
+  --warn-ink: #b57122;
+  --warn-soft: rgba(181, 113, 34, 0.12);
+  --pin-ink: #d48914;
+  --pin-soft: rgba(212, 137, 20, 0.11);
+  --pin-border: rgba(212, 137, 20, 0.36);
+
+  /* Archive & future pills */
+  --tone-past-bg: rgba(168, 146, 114, 0.15);
+  --tone-past-ink: #6d573a;
+  --tone-future-bg: rgba(60, 130, 98, 0.13);
+  --tone-future-ink: #315f4a;
+
+  /* Elevation — whisper-soft warm shadows */
+  --shadow-xs: 0 1px 1.5px rgba(26, 24, 21, 0.045);
+  --shadow-card:
+    0 1px 2px rgba(26, 24, 21, 0.035),
+    0 4px 12px rgba(26, 24, 21, 0.028);
+  --shadow-card-hover:
+    0 2px 6px rgba(26, 24, 21, 0.055),
+    0 8px 20px rgba(26, 24, 21, 0.045);
+  --shadow-float:
+    0 16px 40px rgba(26, 24, 21, 0.14),
+    0 3px 10px rgba(26, 24, 21, 0.06);
+  --shadow-primary:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 1px 2px rgba(26, 24, 21, 0.18);
+  --backdrop-scrim: rgba(26, 24, 21, 0.28);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg-canvas: #161618;
-    --bg-surface: #1f1f23;
-    --bg-subtle: #26262b;
+    /* Four-step obsidian ladder (Linear / Raycast inspired) */
+    --bg-canvas: #121214;
+    --bg-sidebar: #161619;
+    --bg-surface: #1c1c20;
+    --bg-subtle: #242429;
     --bg-hover: rgba(255, 255, 255, 0.055);
-    --border-hairline: rgba(255, 255, 255, 0.085);
+    --bg-active: rgba(255, 255, 255, 0.095);
+
+    --border-hairline: rgba(255, 255, 255, 0.08);
     --border-strong: rgba(255, 255, 255, 0.16);
-    --text-primary: #f4f3ef;
-    --text-secondary: #b5b2ab;
-    --text-muted: #7c7a75;
-    --accent-ink: #8cb0dc;
-    --accent-soft: rgba(140, 176, 220, 0.17);
-    --success-ink: #86bfa3;
-    --danger-ink: #f0837a;
-    --warn-ink: #e2ab62;
-    --pin-ink: #f0b04a;
-    --pin-border: rgba(240, 176, 74, 0.4);
-    --tone-past-bg: rgba(206, 189, 162, 0.15);
+    --surface-highlight: rgba(255, 255, 255, 0.05);
+
+    --text-primary: #f3f1ec;
+    --text-secondary: #b4b1aa;
+    --text-muted: #7c7a74;
+
+    --accent-ink: #88b4e8;
+    --accent-solid: #4c7cb8;
+    --on-accent: #ffffff;
+    --accent-soft: rgba(136, 180, 232, 0.16);
+    --accent-ring: rgba(136, 180, 232, 0.3);
+
+    --success-ink: #7ec4a2;
+    --success-soft: rgba(126, 196, 162, 0.15);
+    --danger-ink: #f2857c;
+    --danger-solid: #cf4a40;
+    --danger-soft: rgba(242, 133, 124, 0.15);
+    --warn-ink: #e4ad61;
+    --warn-soft: rgba(228, 173, 97, 0.15);
+    --pin-ink: #f0b34c;
+    --pin-soft: rgba(240, 179, 76, 0.14);
+    --pin-border: rgba(240, 179, 76, 0.36);
+
+    --tone-past-bg: rgba(206, 189, 162, 0.14);
     --tone-past-ink: #d6c8b2;
-    --tone-future-bg: rgba(138, 191, 165, 0.15);
-    --tone-future-ink: #aed4c1;
-    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.24), 0 4px 12px rgba(0, 0, 0, 0.16);
-    --shadow-float: 0 20px 48px rgba(0, 0, 0, 0.48), 0 2px 10px rgba(0, 0, 0, 0.32);
+    --tone-future-bg: rgba(126, 196, 162, 0.15);
+    --tone-future-ink: #a8d9c1;
+
+    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.32);
+    --shadow-card:
+      0 1px 2px rgba(0, 0, 0, 0.32),
+      0 4px 12px rgba(0, 0, 0, 0.2);
+    --shadow-card-hover:
+      0 4px 14px rgba(0, 0, 0, 0.38),
+      0 1px 3px rgba(0, 0, 0, 0.26);
+    --shadow-float:
+      0 22px 52px rgba(0, 0, 0, 0.56),
+      0 4px 14px rgba(0, 0, 0, 0.36);
+    --shadow-primary:
+      inset 0 1px 0 rgba(255, 255, 255, 0.35),
+      0 1px 3px rgba(0, 0, 0, 0.4);
+    --backdrop-scrim: rgba(0, 0, 0, 0.55);
   }
 }
 
 :root[data-theme="dark"] {
-  --bg-canvas: #161618;
-  --bg-surface: #1f1f23;
-  --bg-subtle: #26262b;
+  --bg-canvas: #121214;
+  --bg-sidebar: #161619;
+  --bg-surface: #1c1c20;
+  --bg-subtle: #242429;
   --bg-hover: rgba(255, 255, 255, 0.055);
-  --border-hairline: rgba(255, 255, 255, 0.085);
+  --bg-active: rgba(255, 255, 255, 0.095);
+
+  --border-hairline: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.16);
-  --text-primary: #f4f3ef;
-  --text-secondary: #b5b2ab;
-  --text-muted: #7c7a75;
-  --accent-ink: #8cb0dc;
-  --accent-soft: rgba(140, 176, 220, 0.17);
-  --success-ink: #86bfa3;
-  --danger-ink: #f0837a;
-  --warn-ink: #e2ab62;
-  --pin-ink: #f0b04a;
-  --pin-border: rgba(240, 176, 74, 0.4);
-  --tone-past-bg: rgba(206, 189, 162, 0.15);
+  --surface-highlight: rgba(255, 255, 255, 0.05);
+
+  --text-primary: #f3f1ec;
+  --text-secondary: #b4b1aa;
+  --text-muted: #7c7a74;
+
+  --accent-ink: #88b4e8;
+  --accent-solid: #4c7cb8;
+  --on-accent: #ffffff;
+  --accent-soft: rgba(136, 180, 232, 0.16);
+  --accent-ring: rgba(136, 180, 232, 0.3);
+
+  --success-ink: #7ec4a2;
+  --success-soft: rgba(126, 196, 162, 0.15);
+  --danger-ink: #f2857c;
+  --danger-solid: #cf4a40;
+  --danger-soft: rgba(242, 133, 124, 0.15);
+  --warn-ink: #e4ad61;
+  --warn-soft: rgba(228, 173, 97, 0.15);
+  --pin-ink: #f0b34c;
+  --pin-soft: rgba(240, 179, 76, 0.14);
+  --pin-border: rgba(240, 179, 76, 0.36);
+
+  --tone-past-bg: rgba(206, 189, 162, 0.14);
   --tone-past-ink: #d6c8b2;
-  --tone-future-bg: rgba(138, 191, 165, 0.15);
-  --tone-future-ink: #aed4c1;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.24), 0 4px 12px rgba(0, 0, 0, 0.16);
-  --shadow-float: 0 20px 48px rgba(0, 0, 0, 0.48), 0 2px 10px rgba(0, 0, 0, 0.32);
+  --tone-future-bg: rgba(126, 196, 162, 0.15);
+  --tone-future-ink: #a8d9c1;
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --shadow-card:
+    0 1px 2px rgba(0, 0, 0, 0.32),
+    0 4px 12px rgba(0, 0, 0, 0.2);
+  --shadow-card-hover:
+    0 4px 14px rgba(0, 0, 0, 0.38),
+    0 1px 3px rgba(0, 0, 0, 0.26);
+  --shadow-float:
+    0 22px 52px rgba(0, 0, 0, 0.56),
+    0 4px 14px rgba(0, 0, 0, 0.36);
+  --shadow-primary:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 1px 3px rgba(0, 0, 0, 0.4);
+  --backdrop-scrim: rgba(0, 0, 0, 0.55);
 }
 
 html,
@@ -89,7 +185,9 @@ body,
   font-family:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+  font-feature-settings: "kern" 1, "liga" 1;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   color: var(--text-primary);
   background: var(--bg-canvas);
   user-select: none;
@@ -103,6 +201,13 @@ body.quick-panel-body #root {
 input,
 textarea {
   user-select: text;
+}
+
+.font-display {
+  font-family:
+    -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC",
+    "Hiragino Sans GB", sans-serif;
+  letter-spacing: -0.022em;
 }
 
 .titlebar-drag {
@@ -126,18 +231,32 @@ textarea {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
+  background: transparent;
   border-radius: 999px;
+}
+
+*:hover::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
 }
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-muted);
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+/* ---- Motion ---- */
+
 @keyframes fadeSlideIn {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
@@ -146,13 +265,44 @@ textarea {
 }
 
 .animate-fade-slide {
-  animation: fadeSlideIn 160ms ease-out;
+  animation: fadeSlideIn 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes modalEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-modal {
+  animation: modalEnter 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes checkPop {
+  0% {
+    transform: scale(0.84);
+  }
+  55% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-check-pop {
+  animation: checkPop 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes daySlideNext {
   from {
     opacity: 0.35;
-    transform: translateX(12px);
+    transform: translateX(10px);
   }
   to {
     opacity: 1;
@@ -163,7 +313,7 @@ textarea {
 @keyframes daySlidePrev {
   from {
     opacity: 0.35;
-    transform: translateX(-12px);
+    transform: translateX(-10px);
   }
   to {
     opacity: 1;
@@ -188,7 +338,6 @@ textarea {
   }
 }
 
-/* Placeholder of a link preview that is still being fetched */
 .preview-shimmer {
   background: linear-gradient(
     90deg,
@@ -210,7 +359,6 @@ textarea {
   }
 }
 
-/* Points at the card a duplicate link was merged into */
 .animate-inspiration-flash {
   animation: inspirationFlash 2.4s ease-out;
 }
@@ -218,12 +366,12 @@ textarea {
 /* Section switcher in the title bar */
 .section-tab-thumb {
   transition:
-    left 240ms cubic-bezier(0.3, 0.7, 0.2, 1),
-    width 240ms cubic-bezier(0.3, 0.7, 0.2, 1);
+    left 220ms cubic-bezier(0.25, 0.85, 0.25, 1),
+    width 220ms cubic-bezier(0.25, 0.85, 0.25, 1);
 }
 
 .section-tab {
-  transition: color 160ms ease;
+  transition: color 150ms ease;
 }
 
 .section-tab:not([aria-selected="true"]):hover {
@@ -235,16 +383,8 @@ textarea {
   outline-offset: 1px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .section-tab-thumb {
-    transition: none;
-  }
-}
-
 /* ---- Shared controls (see DESIGN.md) ---- */
 
-/* Buttons: one height, one radius. `btn-primary` is the single filled action
-   of a view; everything else is quiet until hovered. */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -257,11 +397,14 @@ textarea {
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
+  cursor: pointer;
   color: var(--text-secondary);
   transition:
     background-color 140ms ease,
     color 140ms ease,
-    opacity 140ms ease;
+    box-shadow 140ms ease,
+    opacity 140ms ease,
+    transform 100ms ease;
 }
 
 .btn:hover {
@@ -269,8 +412,13 @@ textarea {
   color: var(--text-primary);
 }
 
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
 .btn:focus-visible,
-.chip:focus-visible {
+.chip:focus-visible,
+.segmented-item:focus-visible {
   outline: 2px solid var(--accent-ink);
   outline-offset: 1px;
 }
@@ -284,12 +432,145 @@ textarea {
   background: var(--text-primary);
   color: var(--bg-canvas);
   font-weight: 600;
+  box-shadow: var(--shadow-primary);
 }
 
 .btn-primary:hover {
   background: var(--text-primary);
   color: var(--bg-canvas);
-  opacity: 0.88;
+  opacity: 0.9;
+}
+
+.btn-secondary {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow:
+    inset 0 0 0 1px var(--border-hairline),
+    inset 0 1px 0 var(--surface-highlight),
+    var(--shadow-xs);
+}
+
+.btn-secondary:hover {
+  background: var(--bg-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--border-strong),
+    inset 0 1px 0 var(--surface-highlight),
+    var(--shadow-xs);
+}
+
+.btn-sm {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.btn-sm.btn-icon {
+  width: 28px;
+  padding: 0;
+}
+
+.btn-xs {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  gap: 4px;
+}
+
+.btn-xs.btn-icon {
+  width: 24px;
+  padding: 0;
+}
+
+.btn-danger:hover {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.btn-danger-solid {
+  background: var(--danger-solid);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 1px 2px rgba(200, 67, 57, 0.28);
+}
+
+.btn-danger-solid:hover {
+  background: var(--danger-solid);
+  color: #ffffff;
+  opacity: 0.92;
+}
+
+.btn:disabled {
+  opacity: 0.38;
+  pointer-events: none;
+}
+
+/* Tactile keyboard cap (Raycast / Linear / Sketch inspired) */
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  box-shadow:
+    inset 0 0 0 1px var(--border-hairline),
+    inset 0 -1px 0 var(--border-strong);
+}
+
+/* Segmented track + elevated active pill */
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+}
+
+.segmented-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.segmented-item:hover:not([aria-pressed="true"]):not([aria-selected="true"]) {
+  color: var(--text-secondary);
+}
+
+.segmented-item[aria-pressed="true"],
+.segmented-item[aria-selected="true"] {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow:
+    0 0 0 1px var(--border-hairline),
+    inset 0 1px 0 var(--surface-highlight),
+    var(--shadow-xs);
 }
 
 /* Small counter beside a label */
@@ -299,7 +580,7 @@ textarea {
   justify-content: center;
   min-width: 16px;
   height: 16px;
-  padding: 0 4px;
+  padding: 0 4.5px;
   border-radius: 999px;
   font-size: 10px;
   font-weight: 600;
@@ -319,57 +600,34 @@ textarea {
   font-size: 11.5px;
   font-weight: 500;
   white-space: nowrap;
+  cursor: pointer;
   color: var(--text-secondary);
   background: var(--bg-surface);
-  box-shadow: inset 0 0 0 1px var(--border-hairline);
+  box-shadow:
+    inset 0 0 0 1px var(--border-hairline),
+    var(--shadow-xs);
   transition:
     background-color 140ms ease,
     color 140ms ease,
-    box-shadow 140ms ease;
+    box-shadow 140ms ease,
+    transform 100ms ease;
 }
 
 .chip:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.chip:active {
+  transform: scale(0.975);
 }
 
 .chip[aria-pressed="true"] {
   background: var(--accent-soft);
   color: var(--accent-ink);
   font-weight: 600;
-  box-shadow: inset 0 0 0 1px transparent;
-}
-
-.btn-secondary {
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  box-shadow: inset 0 0 0 1px var(--border-hairline);
-}
-
-.btn-secondary:hover {
-  background: var(--bg-hover);
-}
-
-.btn-sm {
-  height: 28px;
-  padding: 0 9px;
-  border-radius: 8px;
-  font-size: 12px;
-}
-
-.btn-sm.btn-icon {
-  width: 28px;
-  padding: 0;
-}
-
-.btn-danger:hover {
-  background: color-mix(in srgb, var(--danger-ink) 12%, transparent);
-  color: var(--danger-ink);
-}
-
-.btn:disabled {
-  opacity: 0.4;
-  pointer-events: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-ink) 28%, transparent);
 }
 
 /* Text fields */
@@ -383,7 +641,9 @@ textarea {
   background: var(--bg-surface);
   box-shadow: inset 0 0 0 1px var(--border-hairline);
   outline: none;
-  transition: box-shadow 140ms ease;
+  transition:
+    box-shadow 140ms ease,
+    background-color 140ms ease;
 }
 
 .field::placeholder {
@@ -396,12 +656,92 @@ textarea {
     0 0 0 3px var(--accent-soft);
 }
 
+/* Quiet receding search bar (Anthropic / Linear inspired) */
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  box-shadow: inset 0 0 0 1px transparent;
+  transition:
+    background-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.search-field:hover {
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+}
+
+.search-field:focus-within {
+  background: var(--bg-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--accent-ink),
+    0 0 0 3px var(--accent-soft);
+}
+
+/* Elevated surfaces: cards, popovers, modals */
+.surface-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  box-shadow:
+    inset 0 1px 0 var(--surface-highlight),
+    var(--shadow-card);
+}
+
+.popover-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  box-shadow:
+    inset 0 1px 0 var(--surface-highlight),
+    var(--shadow-float);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--backdrop-scrim);
+  backdrop-filter: blur(4px);
+}
+
+.modal-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 var(--surface-highlight),
+    var(--shadow-float);
+}
+
+/* Tactile circular task checkbox (Things / Todoist inspired) */
+.task-check {
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.task-check:hover {
+  transform: scale(1.08);
+}
+
+.task-check:active {
+  transform: scale(0.92);
+}
+
 /* Settings: rows grouped in one card, separated by hairlines */
 .settings-label {
   margin: 0 0 6px 4px;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.03em;
   color: var(--text-muted);
 }
 
@@ -409,6 +749,7 @@ textarea {
   border-radius: 14px;
   background: var(--bg-canvas);
   box-shadow: inset 0 0 0 1px var(--border-hairline);
+  overflow: hidden;
 }
 
 .settings-group > * + * {
@@ -461,12 +802,14 @@ textarea {
 /* Row actions that appear when the row is hovered or focused */
 .reveal-on-hover {
   opacity: 0;
+  pointer-events: none;
   transition: opacity 140ms ease;
 }
 
 .reveal-host:hover .reveal-on-hover,
 .reveal-host:focus-within .reveal-on-hover {
   opacity: 1;
+  pointer-events: auto;
 }
 
 /* The add-task line at the foot of a color block */
@@ -494,4 +837,32 @@ textarea {
 
 .quick-add:focus-within .quick-add-hint {
   opacity: 1;
+}
+
+/* Unified calendar hairline grid */
+.calendar-sheet {
+  border-radius: 16px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  box-shadow:
+    inset 0 1px 0 var(--surface-highlight),
+    var(--shadow-card);
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section-tab-thumb,
+  .animate-fade-slide,
+  .animate-modal,
+  .animate-check-pop,
+  .animate-day-next,
+  .animate-day-prev,
+  .animate-inspiration-flash,
+  .preview-shimmer,
+  .btn,
+  .chip,
+  .task-check {
+    animation: none !important;
+    transition: none !important;
+  }
 }

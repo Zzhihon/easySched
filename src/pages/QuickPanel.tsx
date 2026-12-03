@@ -8,6 +8,7 @@ import {
   NotebookPen,
   ListTodo,
   SendHorizontal,
+  X,
 } from "lucide-react";
 import type { ProjectBlock, WorkspaceSnapshot } from "../mygo";
 import {
@@ -40,14 +41,14 @@ const MODES: {
     key: "task",
     label: "今日任务",
     Icon: ListTodo,
-    placeholder: "输入今日任务… 支持 #标签（Enter 直接加入所选色块）",
+    placeholder: "输入今日任务… 支持 #标签与 #ddl（Enter 直接加入所选色块）",
     submitLabel: "加入今日色块",
   },
   {
     key: "inspiration",
     label: "灵感",
     Icon: Lightbulb,
-    placeholder: "粘贴 X / GitHub / 网页链接，后面可以写备注和 #标签（Enter 收藏）",
+    placeholder: "粘贴 X / GitHub / 网页链接，后面可写备注和 #标签（Enter 收藏）",
     submitLabel: "收入灵感集",
   },
 ];
@@ -87,7 +88,9 @@ export function QuickPanel() {
     if (!inDesktopRuntime()) return;
 
     const sniffClipboard = () => {
-      AppService.clipboardLink().then(setClipboardLink, () => setClipboardLink(""));
+      AppService.clipboardLink().then(setClipboardLink, () =>
+        setClipboardLink(""),
+      );
     };
     sniffClipboard();
 
@@ -96,7 +99,7 @@ export function QuickPanel() {
       setSelectedBlockId((curr) =>
         snap.blocks.some((b) => b.id === curr)
           ? curr
-          : snap.blocks[0]?.id ?? "",
+          : (snap.blocks[0]?.id ?? ""),
       );
     });
 
@@ -189,6 +192,7 @@ export function QuickPanel() {
       style={{
         background: "var(--bg-surface)",
         borderColor: "var(--border-strong)",
+        boxShadow: "inset 0 1px 0 var(--surface-highlight)",
       }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
@@ -197,40 +201,44 @@ export function QuickPanel() {
         }
       }}
     >
-      {/* Compact Header (draggable) */}
+      {/* Compact draggable header (Raycast-inspired command bar chrome) */}
       <div
-        className="px-4 py-2.5 border-b flex items-center justify-between"
+        className="px-4 py-2.5 border-b flex items-center justify-between gap-2"
         style={{
           borderColor: "var(--border-hairline)",
           ["--app-region" as string]: "drag",
         }}
       >
         <div
-          className="flex items-center gap-1 p-0.5 rounded-xl"
-          style={{
-            background: "var(--bg-subtle)",
-            ["--app-region" as string]: "no-drag",
-          }}
+          className="segmented"
+          style={{ ["--app-region" as string]: "no-drag" }}
+          role="tablist"
+          aria-label="速记模式"
         >
-          {MODES.map(({ key, label, Icon }) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => {
-                setMode(key);
-                inputRef.current?.focus();
-              }}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-all"
-              style={{
-                background: mode === key ? "var(--bg-surface)" : "transparent",
-                color:
-                  mode === key ? "var(--text-primary)" : "var(--text-secondary)",
-              }}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{label}</span>
-            </button>
-          ))}
+          {MODES.map(({ key, label, Icon }) => {
+            const active = mode === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setMode(key);
+                  inputRef.current?.focus();
+                }}
+                className="segmented-item !h-[26px] !px-2.5"
+              >
+                <Icon
+                  className="w-3.5 h-3.5"
+                  style={{
+                    color: active ? "var(--accent-ink)" : "currentColor",
+                  }}
+                />
+                <span>{label}</span>
+              </button>
+            );
+          })}
         </div>
 
         <div
@@ -240,7 +248,10 @@ export function QuickPanel() {
             ["--app-region" as string]: "no-drag",
           }}
         >
-          <span>Esc 收起</span>
+          <span className="inline-flex items-center gap-1">
+            <kbd className="kbd">Esc</kbd>
+            <span>收起</span>
+          </span>
           <button
             type="button"
             onClick={() => {
@@ -249,8 +260,7 @@ export function QuickPanel() {
                 void AppService.hideQuickPanel();
               }
             }}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-[var(--bg-hover)]"
-            style={{ color: "var(--text-secondary)" }}
+            className="btn btn-xs"
             title="打开主界面"
           >
             <ExternalLink className="w-3 h-3" />
@@ -260,7 +270,7 @@ export function QuickPanel() {
       </div>
 
       {/* Main Capture Input */}
-      <div className="flex-1 px-4 pt-3 pb-2 flex flex-col">
+      <div className="flex-1 px-4 pt-3.5 pb-2 flex flex-col">
         <textarea
           ref={inputRef}
           value={text}
@@ -294,10 +304,10 @@ export function QuickPanel() {
           style={{ color: "var(--text-primary)" }}
         />
 
-        {/* Context strip: Block selector (task mode) OR Tag chips (note mode) */}
+        {/* Context strip: Block selector (task mode) OR Tag chips (note/inspiration mode) */}
         {mode === "task" ? (
           <div className="pt-2 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
+            <div className="min-w-0 flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 pr-3 [mask-image:linear-gradient(to_right,black_calc(100%-16px),transparent)]">
               {blocks.map((b) => {
                 const p = getPalette(b.color);
                 const active = selectedBlockId === b.id;
@@ -305,8 +315,9 @@ export function QuickPanel() {
                   <button
                     key={b.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setSelectedBlockId(b.id)}
-                    className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11.5px] font-medium transition-all"
+                    className="shrink-0 inline-flex items-center gap-1.5 h-6 px-2.5 rounded-lg border text-[11.5px] font-medium cursor-pointer transition-all hover:bg-[var(--bg-hover)]"
                     style={{
                       background: active ? `${p.accent}20` : "var(--bg-subtle)",
                       borderColor: active ? p.accent : "transparent",
@@ -324,38 +335,65 @@ export function QuickPanel() {
             </div>
 
             <div className="shrink-0 flex items-center gap-1">
-              <Clock className="w-3.5 h-3.5" style={{ color: "var(--text-muted)" }} />
-              <input
-                type="time"
-                value={reminderTime}
-                onChange={(e) => setReminderTime(e.target.value)}
-                className="px-1.5 py-0.5 rounded-lg border text-[11px] outline-none"
+              <div
+                className="inline-flex items-center gap-1 h-6 px-2 rounded-lg border"
                 style={{
-                  background: "var(--bg-subtle)",
-                  borderColor: "var(--border-hairline)",
-                  color: "var(--text-primary)",
+                  background: reminderTime
+                    ? "var(--accent-soft)"
+                    : "var(--bg-subtle)",
+                  borderColor: reminderTime
+                    ? "color-mix(in srgb, var(--accent-ink) 30%, transparent)"
+                    : "var(--border-hairline)",
                 }}
-                title="可选：单任务提醒时间"
-              />
+              >
+                <Clock
+                  className="w-3 h-3 shrink-0"
+                  style={{
+                    color: reminderTime
+                      ? "var(--accent-ink)"
+                      : "var(--text-muted)",
+                  }}
+                />
+                <input
+                  type="time"
+                  value={reminderTime}
+                  onChange={(e) => setReminderTime(e.target.value)}
+                  className="bg-transparent text-[11px] font-medium tabular-nums outline-none"
+                  style={{
+                    color: reminderTime
+                      ? "var(--accent-ink)"
+                      : "var(--text-secondary)",
+                  }}
+                  title="可选：单任务提醒时间"
+                  aria-label="单任务提醒时间"
+                />
+                {reminderTime && (
+                  <button
+                    type="button"
+                    onClick={() => setReminderTime("")}
+                    className="p-0.5 rounded hover:bg-[var(--bg-hover)] cursor-pointer"
+                    style={{ color: "var(--accent-ink)" }}
+                    title="清除提醒时间"
+                    aria-label="清除提醒时间"
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         ) : (
           knownTags.length > 0 && (
-            <div className="pt-2 flex items-center gap-1 overflow-x-auto py-0.5">
+            <div className="pt-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
               {knownTags.slice(0, 8).map((tag) => {
                 const active = selectedTags.includes(tag);
                 return (
                   <button
                     key={tag}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => toggleTag(tag)}
-                    className="shrink-0 px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors"
-                    style={{
-                      background: active
-                        ? "var(--accent-soft)"
-                        : "var(--bg-subtle)",
-                      color: active ? "var(--accent-ink)" : "var(--text-muted)",
-                    }}
+                    className="chip !h-[22px] !text-[11px]"
                   >
                     #{tag}
                   </button>
@@ -368,10 +406,10 @@ export function QuickPanel() {
 
       {/* Footer */}
       <div
-        className="px-4 py-2.5 border-t flex items-center justify-between"
+        className="px-4 py-2.5 border-t flex items-center justify-between gap-2"
         style={{
           borderColor: "var(--border-hairline)",
-          background: "var(--bg-canvas)",
+          background: "var(--bg-sidebar)",
         }}
       >
         {clipboardLink && !savedFlash ? (
@@ -379,25 +417,40 @@ export function QuickPanel() {
             type="button"
             onClick={() => void handleSubmit(clipboardLink)}
             disabled={submitting}
-            className="min-w-0 inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-medium border transition-colors hover:bg-[var(--bg-hover)]"
+            className="min-w-0 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-[11px] font-medium border cursor-pointer transition-opacity hover:opacity-85"
             style={{
-              borderColor: "var(--border-hairline)",
+              background: "var(--accent-soft)",
+              borderColor: "color-mix(in srgb, var(--accent-ink) 28%, transparent)",
               color: "var(--accent-ink)",
             }}
             title={`把剪贴板里的链接收入灵感集（已输入的文字作为备注）\n${clipboardLink}`}
           >
             <Link2 className="w-3 h-3 shrink-0" />
             <span className="shrink-0">收藏剪贴板链接</span>
-            <span className="truncate opacity-70">{displayURL(clipboardLink)}</span>
+            <span className="truncate opacity-75">
+              {displayURL(clipboardLink)}
+            </span>
           </button>
         ) : (
-          <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-            Tab 切换模式 · 支持输入 #标签
+          <span
+            className="inline-flex items-center gap-1.5 text-[11px]"
+            style={{ color: "var(--text-muted)" }}
+          >
+            <kbd className="kbd">Tab</kbd>
+            <span>切换模式</span>
+            <span className="opacity-45">·</span>
+            <span>支持 #标签</span>
           </span>
         )}
 
         {savedFlash ? (
-          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-medium bg-emerald-500 text-white">
+          <span
+            className="inline-flex items-center gap-1 h-7 px-3 rounded-lg text-xs font-semibold animate-fade-slide"
+            style={{
+              background: "var(--success-soft)",
+              color: "var(--success-ink)",
+            }}
+          >
             <Check className="w-3.5 h-3.5" />
             <span>{mode === "inspiration" ? "已收藏" : "已记录"}</span>
           </span>
@@ -406,11 +459,7 @@ export function QuickPanel() {
             type="button"
             disabled={!text.trim() || submitting}
             onClick={() => void handleSubmit()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-lg text-xs font-medium transition-opacity disabled:opacity-35 hover:opacity-90"
-            style={{
-              background: "var(--text-primary)",
-              color: "var(--bg-canvas)",
-            }}
+            className="btn btn-sm btn-primary"
           >
             <SendHorizontal className="w-3.5 h-3.5" />
             <span>{activeMode.submitLabel}</span>

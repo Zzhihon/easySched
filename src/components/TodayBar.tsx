@@ -29,9 +29,8 @@ interface TodayBarProps {
 }
 
 /**
- * The slim line above the task board. The board is about today, so instead of
- * a row of dates to pick from it says which day this is, what is pinned to it,
- * and what is coming up: deadlines with a countdown and the next few events.
+ * The slim editorial header above the task board: which day this is, what is
+ * pinned to it, and what is coming up (deadlines with countdown + next events).
  */
 export function TodayBar({
   selectedDate,
@@ -54,24 +53,31 @@ export function TodayBar({
       {/* Which day this is */}
       <div className="flex items-baseline gap-2">
         <h1
-          className="text-[19px] font-semibold tracking-tight tabular-nums"
+          className="font-display text-[21px] font-semibold leading-tight tabular-nums"
           style={{ color: "var(--text-primary)" }}
         >
           {main}
         </h1>
-        <span className="text-[12.5px]" style={{ color: "var(--text-muted)" }}>
+        <span
+          className="text-[12.5px] font-medium"
+          style={{ color: "var(--text-muted)" }}
+        >
           {weekday}
         </span>
       </div>
 
       {!isToday && (
         <span
-          className="inline-flex items-center gap-1.5 pl-2 pr-1 py-0.5 rounded-full text-[11.5px] font-medium"
+          className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full text-[11.5px] font-medium"
           style={{
             background:
-              relative.diffDays < 0 ? "var(--tone-past-bg)" : "var(--tone-future-bg)",
+              relative.diffDays < 0
+                ? "var(--tone-past-bg)"
+                : "var(--tone-future-bg)",
             color:
-              relative.diffDays < 0 ? "var(--tone-past-ink)" : "var(--tone-future-ink)",
+              relative.diffDays < 0
+                ? "var(--tone-past-ink)"
+                : "var(--tone-future-ink)",
           }}
         >
           <span>
@@ -80,8 +86,12 @@ export function TodayBar({
           <button
             type="button"
             onClick={onBackToToday}
-            className="px-1.5 py-0.5 rounded-full font-semibold transition-colors hover:bg-[var(--bg-hover)]"
-            style={{ background: "var(--bg-surface)", color: "var(--accent-ink)" }}
+            className="px-2 py-0.5 rounded-full font-semibold cursor-pointer transition-opacity hover:opacity-85"
+            style={{
+              background: "var(--bg-surface)",
+              color: "var(--accent-ink)",
+              boxShadow: "var(--shadow-xs)",
+            }}
           >
             回到今天
           </button>
@@ -95,14 +105,18 @@ export function TodayBar({
             key={mark.id}
             type="button"
             onClick={() => onOpenCalendar(selectedDate)}
-            className="px-2 py-0.5 rounded-full text-[11.5px] font-medium transition-opacity hover:opacity-80"
+            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11.5px] font-medium cursor-pointer transition-opacity hover:opacity-85"
             style={{
               background: isDark ? p.accentSoftDark : p.accentSoftLight,
               color: isDark ? p.headerInkDark : p.headerInkLight,
             }}
             title="在日历中查看"
           >
-            {mark.title}
+            <span
+              className="w-1.5 h-1.5 rounded-full shrink-0"
+              style={{ background: p.accent }}
+            />
+            <span>{mark.title}</span>
           </button>
         );
       })}
@@ -111,11 +125,11 @@ export function TodayBar({
       {isToday && shown.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 ml-auto">
           <span
-            className="inline-flex items-center gap-1 text-[11px]"
+            className="inline-flex items-center gap-1 text-[11px] font-medium mr-0.5"
             style={{ color: "var(--text-muted)" }}
           >
             <CalendarDays className="w-3 h-3" />
-            接下来
+            <span>接下来</span>
           </span>
           {shown.map((item) => {
             if (item.type === "event") {
@@ -125,16 +139,25 @@ export function TodayBar({
                   key={`${item.mark.id}:${item.date}`}
                   type="button"
                   onClick={() => onOpenCalendar(item.date)}
-                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11.5px] transition-colors hover:bg-[var(--bg-hover)]"
+                  className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full border text-[11.5px] cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
                   style={{
                     background: "var(--bg-surface)",
                     borderColor: "var(--border-hairline)",
+                    boxShadow: "var(--shadow-xs)",
                   }}
                   title="在日历中查看"
                 >
-                  <span className="w-1.5 h-1.5 rounded-full" style={{ background: p.accent }} />
-                  <span style={{ color: "var(--text-secondary)" }}>{item.mark.title}</span>
-                  <span className="tabular-nums" style={{ color: "var(--text-muted)" }}>
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ background: p.accent }}
+                  />
+                  <span style={{ color: "var(--text-secondary)" }}>
+                    {item.mark.title}
+                  </span>
+                  <span
+                    className="tabular-nums text-[11px]"
+                    style={{ color: "var(--text-muted)" }}
+                  >
                     {formatRelativeDayDistance(item.date).label}
                   </span>
                 </button>
@@ -149,40 +172,45 @@ export function TodayBar({
             return (
               <span
                 key={task.id}
-                className="inline-flex items-center gap-1.5 pl-1.5 pr-2 py-0.5 rounded-full border text-[11.5px]"
+                className="inline-flex items-center gap-1.5 h-6 pl-1.5 pr-2.5 rounded-full border text-[11.5px]"
                 style={{
-                  background: "var(--bg-surface)",
+                  background: urgent ? "var(--danger-soft)" : "var(--bg-surface)",
                   borderColor: urgent
-                    ? "color-mix(in srgb, var(--danger-ink) 35%, transparent)"
+                    ? "color-mix(in srgb, var(--danger-ink) 30%, transparent)"
                     : "var(--border-hairline)",
+                  boxShadow: urgent ? "none" : "var(--shadow-xs)",
                 }}
               >
                 <button
                   type="button"
                   onClick={() => onToggleTask(task.id)}
-                  className="w-3.5 h-3.5 rounded-full border-[1.5px] transition-colors hover:bg-[var(--bg-hover)]"
-                  style={{ borderColor: accent }}
+                  className="task-check w-3.5 h-3.5 rounded-full border-[1.5px] cursor-pointer hover:bg-[var(--bg-hover)]"
+                  style={{ borderColor: urgent ? "var(--danger-ink)" : accent }}
                   title="标记为已完成"
                   aria-label={`完成：${task.title}`}
                 />
                 <button
                   type="button"
                   onClick={() => onOpenCalendar(task.date)}
-                  className="inline-flex items-center gap-1.5 hover:underline"
+                  className="inline-flex items-center gap-1.5 cursor-pointer hover:underline"
                   title={`${formatShortMonthDay(task.date)} 截止 · 在日历中查看`}
                 >
                   <Flag
-                    className="w-2.5 h-2.5"
-                    style={{ color: urgent ? DEADLINE_TONE_INK.overdue : "var(--text-muted)" }}
+                    className="w-2.5 h-2.5 shrink-0"
+                    style={{
+                      color: urgent
+                        ? DEADLINE_TONE_INK.overdue
+                        : "var(--text-muted)",
+                    }}
                   />
                   <span
-                    className="font-medium max-w-[180px] truncate"
+                    className="font-medium max-w-[168px] truncate"
                     style={{ color: "var(--text-primary)" }}
                   >
                     {task.title}
                   </span>
                   <span
-                    className="tabular-nums font-medium"
+                    className="tabular-nums font-semibold text-[11px]"
                     style={{ color: DEADLINE_TONE_INK[tone] }}
                   >
                     {label}
@@ -195,10 +223,11 @@ export function TodayBar({
             <button
               type="button"
               onClick={() => onOpenCalendar(selectedDate)}
-              className="inline-flex items-center gap-0.5 text-[11px] hover:underline"
+              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[11px] font-medium tabular-nums cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
               style={{ color: "var(--text-muted)" }}
+              title="在日历中查看全部临近事项"
             >
-              +{hidden}
+              <span>+{hidden}</span>
               <ArrowRight className="w-3 h-3" />
             </button>
           )}

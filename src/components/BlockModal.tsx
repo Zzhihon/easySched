@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import type { ProjectBlock } from "../mygo";
 import { BLOCK_PALETTES, getPalette, type PaletteKey } from "../lib/colors";
 
@@ -8,7 +8,11 @@ interface BlockModalProps {
   editingBlock: ProjectBlock | null;
   isDark: boolean;
   onClose: () => void;
-  onSubmit: (name: string, color: PaletteKey, editingId?: string) => Promise<void>;
+  onSubmit: (
+    name: string,
+    color: PaletteKey,
+    editingId?: string,
+  ) => Promise<void>;
 }
 
 export function BlockModal({
@@ -33,6 +37,15 @@ export function BlockModal({
     }
   }, [open, editingBlock]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const preview = getPalette(color);
@@ -51,62 +64,78 @@ export function BlockModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-[2px] p-4"
-      onClick={onClose}
-    >
+    <div className="modal-backdrop" onClick={onClose}>
       <div
-        className="w-full max-w-[472px] rounded-2xl border p-5 animate-fade-slide"
-        style={{
-          background: "var(--bg-surface)",
-          borderColor: "var(--border-hairline)",
-          boxShadow: "var(--shadow-float)",
-        }}
+        className="modal-card w-full max-w-[464px] p-5 animate-modal"
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label={editingBlock ? "编辑色块分区" : "新建色块分区"}
       >
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-base font-semibold" style={{ color: "var(--text-primary)" }}>
+          <h3
+            className="text-[15px] font-semibold tracking-[-0.01em]"
+            style={{ color: "var(--text-primary)" }}
+          >
             {editingBlock ? "编辑色块分区" : "新建色块分区"}
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-lg hover:bg-[var(--bg-hover)]"
-            style={{ color: "var(--text-muted)" }}
+            className="btn btn-sm btn-icon"
+            title="关闭"
+            aria-label="关闭"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-          {/* Live pastel card preview */}
+          {/* Live pastel stationery card preview */}
           <div
-            className="rounded-xl border px-3.5 py-3 flex items-center gap-2.5"
+            className="rounded-2xl border px-4 py-3.5 flex items-center justify-between gap-2.5 transition-colors"
             style={{
               background: isDark ? preview.cardBgDark : preview.cardBgLight,
               borderColor: isDark ? preview.borderDark : preview.borderLight,
+              boxShadow:
+                "inset 0 1px 0 var(--surface-highlight), var(--shadow-card)",
             }}
           >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+                style={{
+                  background: preview.accent,
+                  boxShadow: `0 0 0 3px ${isDark ? preview.accentSoftDark : preview.accentSoftLight}`,
+                }}
+              />
+              <span
+                className="text-[14px] font-semibold truncate"
+                style={{
+                  color: isDark
+                    ? preview.headerInkDark
+                    : preview.headerInkLight,
+                }}
+              >
+                {name.trim() || "例如：Q4 产品发布 / 个人读书"}
+              </span>
+            </div>
             <span
-              className="w-2.5 h-2.5 rounded-full shrink-0"
+              className="shrink-0 text-[10.5px] font-medium px-1.5 py-0.5 rounded-full"
               style={{
-                background: preview.accent,
-                boxShadow: `0 0 0 3px ${isDark ? preview.accentSoftDark : preview.accentSoftLight}`,
-              }}
-            />
-            <span
-              className="text-sm font-semibold"
-              style={{
+                background: isDark
+                  ? preview.accentSoftDark
+                  : preview.accentSoftLight,
                 color: isDark ? preview.headerInkDark : preview.headerInkLight,
               }}
             >
-              {name.trim() || "例如：Q4 产品发布 / 个人读书"}
+              {preview.label}
             </span>
           </div>
 
           <div>
             <label
-              className="block text-xs font-medium mb-1.5"
+              className="block text-[12px] font-medium mb-1.5"
               style={{ color: "var(--text-secondary)" }}
             >
               项目 / 议题名称
@@ -118,18 +147,13 @@ export function BlockModal({
               autoFocus
               maxLength={32}
               placeholder="输入项目或议题名称…"
-              className="w-full px-3 py-2 rounded-xl text-sm border outline-none focus:border-[var(--border-strong)]"
-              style={{
-                background: "var(--bg-canvas)",
-                borderColor: "var(--border-hairline)",
-                color: "var(--text-primary)",
-              }}
+              className="field !h-9 !text-[13.5px]"
             />
           </div>
 
           <div>
             <label
-              className="block text-xs font-medium mb-2"
+              className="block text-[12px] font-medium mb-2"
               style={{ color: "var(--text-secondary)" }}
             >
               分区色块
@@ -141,8 +165,9 @@ export function BlockModal({
                   <button
                     key={p.key}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => setColor(p.key)}
-                    className="flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl border text-[11.5px] font-medium transition-all"
+                    className="flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl border text-[11.5px] font-medium cursor-pointer transition-all hover:opacity-90"
                     style={{
                       background: isDark ? p.cardBgDark : p.cardBgLight,
                       borderColor: selected
@@ -155,9 +180,13 @@ export function BlockModal({
                     }}
                   >
                     <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      className="w-2.5 h-2.5 rounded-full shrink-0 flex items-center justify-center"
                       style={{ background: p.accent }}
-                    />
+                    >
+                      {selected && (
+                        <Check className="w-2 h-2 text-white stroke-[3]" />
+                      )}
+                    </span>
                     <span className="truncate">{p.label}</span>
                   </button>
                 );
@@ -165,23 +194,29 @@ export function BlockModal({
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-medium hover:bg-[var(--bg-hover)]"
-              style={{ color: "var(--text-secondary)" }}
+          <div
+            className="flex items-center justify-between pt-3 border-t"
+            style={{ borderColor: "var(--border-hairline)" }}
+          >
+            <span
+              className="inline-flex items-center gap-1 text-[11px]"
+              style={{ color: "var(--text-muted)" }}
             >
-              取消
-            </button>
-            <button
-              type="submit"
-              disabled={!name.trim() || saving}
-              className="px-4 py-1.5 rounded-xl text-xs font-medium text-white transition-opacity disabled:opacity-40"
-              style={{ background: preview.accent }}
-            >
-              {editingBlock ? "保存修改" : "创建色块"}
-            </button>
+              <kbd className="kbd">Esc</kbd>
+              <span>取消</span>
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button type="button" onClick={onClose} className="btn">
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={!name.trim() || saving}
+                className="btn btn-primary"
+              >
+                {editingBlock ? "保存修改" : "创建色块"}
+              </button>
+            </div>
           </div>
         </form>
       </div>

@@ -24,61 +24,78 @@ export function ToastBanner({
 
   return (
     <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 w-80 pointer-events-none">
-      {toasts.map((t) => (
-        <div
-          key={t.id}
-          onClick={() => {
-            if (onFocusToast && (t.tag || t.taskDate)) {
-              onFocusToast(t);
-              onDismiss(t.id);
-            }
-          }}
-          className={`pointer-events-auto rounded-2xl border p-3.5 animate-fade-slide flex items-start gap-2.5 ${
-            t.tag || t.taskDate ? "cursor-pointer" : ""
-          }`}
-          style={{
-            background: "var(--bg-surface)",
-            borderColor:
-              t.kind === "reminder"
-                ? "rgba(59, 130, 246, 0.35)"
-                : "var(--border-hairline)",
-            boxShadow: "var(--shadow-float)",
-          }}
-        >
-          {t.kind === "reminder" ? (
-            <BellRing className="w-4 h-4 mt-0.5 shrink-0 text-blue-500" />
-          ) : (
-            <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-emerald-500" />
-          )}
-          <div className="min-w-0 flex-1">
-            <div
-              className="text-xs font-semibold leading-snug"
-              style={{ color: "var(--text-primary)" }}
-            >
-              {t.title}
-            </div>
-            {t.body && (
-              <p
-                className="mt-1 text-[11.5px] leading-relaxed whitespace-pre-wrap break-words"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                {t.body}
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onDismiss(t.id);
+      {toasts.map((t) => {
+        const isReminder = t.kind === "reminder";
+        const clickable = Boolean(t.tag || t.taskDate);
+        return (
+          <div
+            key={t.id}
+            onClick={() => {
+              if (onFocusToast && clickable) {
+                onFocusToast(t);
+                onDismiss(t.id);
+              }
             }}
-            className="p-0.5 rounded hover:bg-[var(--bg-hover)]"
-            style={{ color: "var(--text-muted)" }}
+            className={`popover-card pointer-events-auto relative overflow-hidden rounded-2xl pl-4 pr-3 py-3 animate-fade-slide flex items-start gap-2.5 ${
+              clickable ? "cursor-pointer" : ""
+            }`}
+            style={{
+              borderColor: isReminder
+                ? "color-mix(in srgb, var(--accent-ink) 32%, transparent)"
+                : undefined,
+            }}
           >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      ))}
+            <span
+              aria-hidden
+              className="absolute left-0 top-0 bottom-0 w-[3px]"
+              style={{
+                background: isReminder
+                  ? "var(--accent-solid)"
+                  : "var(--success-ink)",
+              }}
+            />
+            {isReminder ? (
+              <BellRing
+                className="w-4 h-4 mt-0.5 shrink-0"
+                style={{ color: "var(--accent-ink)" }}
+              />
+            ) : (
+              <CheckCircle2
+                className="w-4 h-4 mt-0.5 shrink-0"
+                style={{ color: "var(--success-ink)" }}
+              />
+            )}
+            <div className="min-w-0 flex-1">
+              <div
+                className="text-xs font-semibold leading-snug"
+                style={{ color: "var(--text-primary)" }}
+              >
+                {t.title}
+              </div>
+              {t.body && (
+                <p
+                  className="mt-1 text-[11.5px] leading-relaxed whitespace-pre-wrap break-words"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  {t.body}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDismiss(t.id);
+              }}
+              className="btn btn-xs btn-icon shrink-0"
+              title="关闭"
+              aria-label="关闭提示"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }

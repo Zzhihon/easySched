@@ -4,7 +4,7 @@ export default defineConfig({
   name: "SchedNautix",
   slug: "schednautix",
   identifier: "com.schednautix.app",
-  version: "0.2.12",
+  version: "0.3.0",
   // Signed self-updates from GitHub Releases; the matching secret key stays on the release machine (see README).
   updates: {
     publicKey: "jPfUco2hxXkacYAiIbrpisd6zuAkG2lP80rI9PTIxZo=",

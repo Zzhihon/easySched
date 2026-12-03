@@ -242,25 +242,22 @@ export function TaskEditor({
     <div
       ref={cardRef}
       onKeyDown={handleKeyDown}
-      className="relative my-1 rounded-2xl p-3.5 animate-fade-slide"
-      style={{
-        background: "var(--bg-surface)",
-        boxShadow: isDark
-          ? "0 12px 28px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.12)"
-          : "0 8px 24px rgba(28, 25, 23, 0.07), 0 0 0 1px rgba(28, 25, 23, 0.09)",
-      }}
+      className="popover-card relative my-1 rounded-2xl p-3.5 animate-fade-slide"
     >
       {/* Top Writing Area: Checkbox aligned cleanly with Title + Borderless Note */}
       <div className="flex items-start gap-2.5">
         <button
           type="button"
           onClick={() => setDone((d) => !d)}
-          className="mt-[3px] shrink-0 w-[18px] h-[18px] rounded-full border-[1.75px] flex items-center justify-center transition-all"
+          className={`task-check mt-[3px] shrink-0 w-[18px] h-[18px] rounded-full border-[1.75px] flex items-center justify-center cursor-pointer ${
+            done ? "animate-check-pop" : ""
+          }`}
           style={{
-            borderColor: done ? palette.accent : `${palette.accent}99`,
+            borderColor: done ? palette.accent : `${palette.accent}aa`,
             background: done ? palette.accent : "transparent",
           }}
           title={done ? "标记为未完成" : "标记为已完成"}
+          aria-label={done ? "标记为未完成" : "标记为已完成"}
         >
           {done && <Check className="w-3 h-3 text-white stroke-[2.75]" />}
         </button>
@@ -370,14 +367,7 @@ export function TaskEditor({
             </button>
 
             {openPopover === "block" && (
-              <div
-                className="absolute left-0 top-8 z-40 w-44 p-1.5 rounded-xl border animate-fade-slide space-y-0.5"
-                style={{
-                  background: "var(--bg-surface)",
-                  borderColor: "var(--border-hairline)",
-                  boxShadow: "var(--shadow-float)",
-                }}
-              >
+              <div className="popover-card absolute left-0 top-8 z-40 w-44 p-1.5 rounded-xl animate-fade-slide space-y-0.5">
                 {allBlocks.map((b) => {
                   const bp = getPalette(b.color);
                   const active = b.id === blockId;
@@ -442,14 +432,7 @@ export function TaskEditor({
             </button>
 
             {openPopover === "date" && (
-              <div
-                className="absolute left-0 top-8 z-40 p-2.5 rounded-xl border animate-fade-slide space-y-2"
-                style={{
-                  background: "var(--bg-surface)",
-                  borderColor: "var(--border-hairline)",
-                  boxShadow: "var(--shadow-float)",
-                }}
-              >
+              <div className="popover-card absolute left-0 top-8 z-40 p-2.5 rounded-xl animate-fade-slide space-y-2">
                 <div className="grid grid-cols-2 gap-1">
                   {quickDates.map((qd) => {
                     const active = date === qd.key;
@@ -550,14 +533,7 @@ export function TaskEditor({
             </div>
 
             {openPopover === "time" && (
-              <div
-                className="absolute left-0 top-8 z-40 w-56 p-2.5 rounded-xl border animate-fade-slide space-y-2.5"
-                style={{
-                  background: "var(--bg-surface)",
-                  borderColor: "var(--border-hairline)",
-                  boxShadow: "var(--shadow-float)",
-                }}
-              >
+              <div className="popover-card absolute left-0 top-8 z-40 w-56 p-2.5 rounded-xl animate-fade-slide space-y-2.5">
                 <div className="grid grid-cols-2 gap-1.5">
                   {TIME_PRESETS.map((tp) => {
                     const active = reminderTime === tp.time;
@@ -616,12 +592,7 @@ export function TaskEditor({
                           applyCustomTime();
                         }
                       }}
-                      className="w-9 text-center py-1 rounded-lg border text-xs font-medium tabular-nums outline-none focus:border-[var(--border-strong)]"
-                      style={{
-                        background: "var(--bg-canvas)",
-                        borderColor: "var(--border-hairline)",
-                        color: "var(--text-primary)",
-                      }}
+                      className="field !w-9 !h-7 !px-0 text-center !text-xs font-medium tabular-nums"
                       aria-label="小时"
                     />
                     <span
@@ -644,12 +615,7 @@ export function TaskEditor({
                           applyCustomTime();
                         }
                       }}
-                      className="w-9 text-center py-1 rounded-lg border text-xs font-medium tabular-nums outline-none focus:border-[var(--border-strong)]"
-                      style={{
-                        background: "var(--bg-canvas)",
-                        borderColor: "var(--border-hairline)",
-                        color: "var(--text-primary)",
-                      }}
+                      className="field !w-9 !h-7 !px-0 text-center !text-xs font-medium tabular-nums"
                       aria-label="分钟"
                     />
                   </div>
@@ -657,8 +623,7 @@ export function TaskEditor({
                   <button
                     type="button"
                     onClick={applyCustomTime}
-                    className="px-2.5 py-1 rounded-lg text-[11.5px] font-medium text-white transition-opacity hover:opacity-90"
-                    style={{ background: palette.accent }}
+                    className="btn btn-xs btn-primary"
                   >
                     设定
                   </button>
@@ -690,14 +655,7 @@ export function TaskEditor({
             </button>
 
             {openPopover === "tag" && (
-              <div
-                className="absolute left-0 top-8 z-40 w-52 p-2 rounded-xl border animate-fade-slide space-y-1.5"
-                style={{
-                  background: "var(--bg-surface)",
-                  borderColor: "var(--border-hairline)",
-                  boxShadow: "var(--shadow-float)",
-                }}
-              >
+              <div className="popover-card absolute left-0 top-8 z-40 w-52 p-2 rounded-xl animate-fade-slide space-y-1.5">
                 <input
                   type="text"
                   value={tagSearch}
@@ -713,12 +671,7 @@ export function TaskEditor({
                   }}
                   autoFocus
                   placeholder="搜索或回车新建标签…"
-                  className="w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none focus:border-[var(--border-strong)]"
-                  style={{
-                    background: "var(--bg-canvas)",
-                    borderColor: "var(--border-hairline)",
-                    color: "var(--text-primary)",
-                  }}
+                  className="field !h-7 !text-xs"
                 />
 
                 <div className="max-h-36 overflow-y-auto space-y-0.5">
@@ -783,9 +736,7 @@ export function TaskEditor({
               onClick={() => setDeadline((v) => !v)}
               className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11.5px] font-medium transition-colors hover:bg-[var(--bg-hover)]"
               style={{
-                background: deadline
-                  ? "color-mix(in srgb, var(--danger-ink) 12%, transparent)"
-                  : "var(--bg-subtle)",
+                background: deadline ? "var(--danger-soft)" : "var(--bg-subtle)",
                 color: deadline ? "var(--danger-ink)" : "var(--text-secondary)",
               }}
               title={
@@ -852,10 +803,13 @@ export function TaskEditor({
         {/* Right: Cancel + Save */}
         <div className="flex items-center gap-1.5 ml-auto">
           <span
-            className="hidden lg:inline text-[10.5px] mr-1"
+            className="hidden lg:inline-flex items-center gap-1 text-[10.5px] mr-1"
             style={{ color: "var(--text-muted)" }}
           >
-            ↵ 保存 · Esc 取消
+            <kbd className="kbd">↵</kbd>
+            <span>保存</span>
+            <kbd className="kbd ml-0.5">Esc</kbd>
+            <span>取消</span>
           </span>
           <button type="button" onClick={onCancel} className="btn btn-sm">
             取消

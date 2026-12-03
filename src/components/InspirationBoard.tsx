@@ -33,7 +33,9 @@ function isTypingTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   return Boolean(
     el &&
-      (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable),
+      (el.tagName === "INPUT" ||
+        el.tagName === "TEXTAREA" ||
+        el.isContentEditable),
   );
 }
 
@@ -110,7 +112,12 @@ export function InspirationBoard({
   }, []);
 
   const sourceCounts = useMemo(() => {
-    const counts: Record<InspirationSource, number> = { github: 0, x: 0, link: 0, text: 0 };
+    const counts: Record<InspirationSource, number> = {
+      github: 0,
+      x: 0,
+      link: 0,
+      text: 0,
+    };
     for (const insp of inspirations) counts[sourceOf(insp)] += 1;
     return counts;
   }, [inspirations]);
@@ -129,7 +136,8 @@ export function InspirationBoard({
     const q = query.trim().toLowerCase();
     return inspirations
       .filter((insp) => {
-        if (sourceFilter !== "all" && sourceOf(insp) !== sourceFilter) return false;
+        if (sourceFilter !== "all" && sourceOf(insp) !== sourceFilter)
+          return false;
         if (statusFilter === "todo" && insp.tried) return false;
         if (statusFilter === "tried" && !insp.tried) return false;
         if (
@@ -146,8 +154,7 @@ export function InspirationBoard({
       });
   }, [inspirations, query, sourceFilter, statusFilter, tagFilter]);
 
-  // Each card goes to the shortest column so far: the wall stays balanced and
-  // still reads newest-first from the top.
+  // Each card goes to the shortest column so far: balanced and newest-first.
   const columns = useMemo(() => {
     const cols: Inspiration[][] = Array.from({ length: columnCount }, () => []);
     const weights = new Array<number>(columnCount).fill(0);
@@ -169,20 +176,18 @@ export function InspirationBoard({
     tagFilter !== null;
 
   const toggleTag = (tag: string) =>
-    setTagFilter((curr) => (curr?.toLowerCase() === tag.toLowerCase() ? null : tag));
+    setTagFilter((curr) =>
+      curr?.toLowerCase() === tag.toLowerCase() ? null : tag,
+    );
 
   return (
-    <main className="flex-1 min-w-0 h-full overflow-y-auto px-5 py-3.5 space-y-3">
-      {/* Composer */}
-      <div
-        className="flex items-center gap-2 rounded-2xl border pl-3.5 pr-2 py-2 transition-colors focus-within:border-[var(--border-strong)]"
-        style={{
-          background: "var(--bg-surface)",
-          borderColor: "var(--border-hairline)",
-          boxShadow: "var(--shadow-card)",
-        }}
-      >
-        <Link2 className="w-4 h-4 shrink-0" style={{ color: "var(--text-muted)" }} />
+    <main className="flex-1 min-w-0 h-full overflow-y-auto px-5 py-4 space-y-3.5">
+      {/* Capture bar */}
+      <div className="surface-card flex items-center gap-2.5 rounded-2xl pl-3.5 pr-2 py-2 transition-shadow focus-within:border-[var(--accent-ink)] focus-within:ring-2 focus-within:ring-[var(--accent-soft)]">
+        <Link2
+          className="w-4 h-4 shrink-0"
+          style={{ color: "var(--accent-ink)" }}
+        />
         <input
           type="text"
           value={draft}
@@ -193,16 +198,25 @@ export function InspirationBoard({
               void submit(draft);
             }
           }}
-          placeholder="粘贴 X / GitHub / 任意网页链接，后面可以写一句备注和 #标签；也可以只写一个想法"
+          placeholder="粘贴 X / GitHub / 任意网页链接，后面可写备注和 #标签；也可以只写一个想法"
           className="flex-1 min-w-0 text-[13px] bg-transparent outline-none placeholder:text-[var(--text-muted)]"
           style={{ color: "var(--text-primary)" }}
         />
+        {!draft.trim() && (
+          <span
+            className="hidden sm:inline-flex items-center gap-1 text-[11px] shrink-0 mr-0.5"
+            style={{ color: "var(--text-muted)" }}
+            title="在本页面任意位置按 ⌘V 即可自动收藏剪贴板中的链接"
+          >
+            <kbd className="kbd">⌘V</kbd>
+            <span>快贴</span>
+          </span>
+        )}
         <button
           type="button"
           onClick={() => void submit(draft)}
           disabled={!draft.trim() || submitting}
-          className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-opacity disabled:opacity-35 hover:opacity-90"
-          style={{ background: "var(--text-primary)", color: "var(--bg-canvas)" }}
+          className="btn btn-sm btn-primary shrink-0"
         >
           <SendHorizontal className="w-3 h-3" />
           <span>收藏</span>
@@ -216,7 +230,7 @@ export function InspirationBoard({
             type="button"
             onClick={() => setSourceFilter("all")}
             aria-pressed={sourceFilter === "all"}
-            className="chip"
+            className="chip tabular-nums"
           >
             全部 {inspirations.length}
           </button>
@@ -224,16 +238,22 @@ export function InspirationBoard({
             <button
               key={s}
               type="button"
-              onClick={() => setSourceFilter((curr) => (curr === s ? "all" : s))}
+              onClick={() =>
+                setSourceFilter((curr) => (curr === s ? "all" : s))
+              }
               aria-pressed={sourceFilter === s}
-              className="chip"
+              className="chip tabular-nums"
             >
               {SOURCE_LABELS[s]} {sourceCounts[s]}
             </button>
           ))}
 
           {usedTags.length > 0 && (
-            <span className="mx-0.5 h-3.5 w-px" style={{ background: "var(--border-strong)" }} />
+            <span
+              className="mx-0.5 h-3.5 w-px"
+              style={{ background: "var(--border-hairline)" }}
+              aria-hidden
+            />
           )}
           {usedTags.map((tag) => (
             <button
@@ -250,36 +270,28 @@ export function InspirationBoard({
 
         <div className="flex items-center gap-2">
           <div
-            className="inline-flex items-center p-0.5 rounded-xl border"
-            style={{ background: "var(--bg-subtle)", borderColor: "var(--border-hairline)" }}
+            className="segmented"
             role="group"
             aria-label="按尝试状态筛选"
           >
-            {STATUS_OPTIONS.map(({ key, label }) => {
-              const active = statusFilter === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setStatusFilter(key)}
-                  className="px-2 py-1 rounded-lg text-[11.5px] font-medium transition-all"
-                  style={{
-                    background: active ? "var(--bg-surface)" : "transparent",
-                    color: active ? "var(--text-primary)" : "var(--text-muted)",
-                    boxShadow: active ? "var(--shadow-card)" : "none",
-                  }}
-                >
-                  {label}
-                </button>
-              );
-            })}
+            {STATUS_OPTIONS.map(({ key, label }) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={statusFilter === key}
+                onClick={() => setStatusFilter(key)}
+                className="segmented-item"
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
-          <div
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border w-44"
-            style={{ background: "var(--bg-surface)", borderColor: "var(--border-hairline)" }}
-          >
-            <Search className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--text-muted)" }} />
+          <div className="search-field w-44">
+            <Search
+              className="w-3.5 h-3.5 shrink-0"
+              style={{ color: "var(--text-muted)" }}
+            />
             <input
               type="text"
               value={query}
@@ -292,8 +304,9 @@ export function InspirationBoard({
               <button
                 type="button"
                 onClick={() => setQuery("")}
-                className="p-0.5 rounded hover:bg-[var(--bg-hover)]"
+                className="p-0.5 rounded cursor-pointer hover:bg-[var(--bg-hover)]"
                 style={{ color: "var(--text-muted)" }}
+                aria-label="清空搜索"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -309,17 +322,29 @@ export function InspirationBoard({
             className="flex flex-col items-center text-center py-16 px-6 text-xs leading-relaxed"
             style={{ color: "var(--text-muted)" }}
           >
-            <Lightbulb className="w-7 h-7 mb-3 opacity-60" />
+            <div
+              className="w-11 h-11 rounded-2xl flex items-center justify-center mb-3.5"
+              style={{ background: "var(--bg-subtle)" }}
+            >
+              <Lightbulb
+                className="w-5 h-5"
+                style={{ color: "var(--pin-ink)" }}
+              />
+            </div>
             {filtering ? (
               <span>没有符合筛选条件的灵感</span>
             ) : (
               <>
-                <span className="text-[13px] font-medium" style={{ color: "var(--text-secondary)" }}>
+                <span
+                  className="text-[13.5px] font-semibold"
+                  style={{ color: "var(--text-primary)" }}
+                >
                   把网上看到的有趣项目和玩法收进来
                 </span>
-                <span className="mt-1">
-                  复制链接后在这个页面直接按 ⌘V，或粘贴到上方输入框；X 推文和 GitHub
-                  仓库会自动生成内容卡片
+                <span className="mt-1.5 inline-flex flex-wrap items-center justify-center gap-1">
+                  <span>复制链接后在这个页面直接按</span>
+                  <kbd className="kbd">⌘V</kbd>
+                  <span>，或粘贴到上方输入框；X 推文和 GitHub 仓库会自动生成内容卡片</span>
                 </span>
               </>
             )}

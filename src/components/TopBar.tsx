@@ -63,7 +63,7 @@ function SectionTabs({
             width: thumb.width,
             background: "var(--bg-surface)",
             boxShadow:
-              "0 0 0 1px var(--border-hairline), 0 1px 2px rgba(0, 0, 0, 0.08)",
+              "0 0 0 1px var(--border-hairline), inset 0 1px 0 var(--surface-highlight), var(--shadow-xs)",
           }}
         />
       )}
@@ -80,7 +80,7 @@ function SectionTabs({
             role="tab"
             aria-selected={active}
             onClick={() => onChangeView(key)}
-            className="section-tab relative z-10 inline-flex items-center gap-1.5 h-full px-3 rounded-lg text-[12.5px] leading-none"
+            className="section-tab relative z-10 inline-flex items-center gap-1.5 h-full px-3 rounded-lg text-[12.5px] leading-none cursor-pointer"
             style={{
               color: active ? "var(--text-primary)" : "var(--text-muted)",
               fontWeight: active ? 600 : 500,
@@ -88,7 +88,7 @@ function SectionTabs({
           >
             <Icon
               className="w-[14px] h-[14px]"
-              strokeWidth={active ? 2.2 : 1.9}
+              strokeWidth={active ? 2.2 : 1.85}
               style={{ color: active ? "var(--accent-ink)" : "currentColor" }}
             />
             <span>{label}</span>
@@ -98,7 +98,10 @@ function SectionTabs({
                 style={
                   active
                     ? undefined
-                    : { background: "var(--bg-hover)", color: "var(--text-muted)" }
+                    : {
+                        background: "var(--bg-hover)",
+                        color: "var(--text-muted)",
+                      }
                 }
               >
                 {inspirationCount}
@@ -116,6 +119,7 @@ interface TopBarProps {
   onChangeView: (view: MainView) => void;
   inspirationCount: number;
   activeReminderCount: number;
+  hasUpdate?: boolean;
   quickShortcut: string;
   themeMode: string;
   onCycleTheme: () => void;
@@ -129,6 +133,7 @@ export function TopBar({
   onChangeView,
   inspirationCount,
   activeReminderCount,
+  hasUpdate,
   quickShortcut,
   themeMode,
   onCycleTheme,
@@ -165,15 +170,23 @@ export function TopBar({
       {/* Right: the view's one filled action, then quiet global actions. The
           quiet ones sit at the edge so they do not move between sections. */}
       <div className="titlebar-nodrag flex items-center gap-1">
-        <button
-          type="button"
-          onClick={onOpenNewBlock}
-          hidden={view !== "tasks"}
-          className="btn btn-primary mr-1.5"
-        >
-          <Plus className="w-3.5 h-3.5" strokeWidth={2.4} />
-          <span>新建色块</span>
-        </button>
+        {view === "tasks" && (
+          <>
+            <button
+              type="button"
+              onClick={onOpenNewBlock}
+              className="btn btn-primary"
+            >
+              <Plus className="w-3.5 h-3.5" strokeWidth={2.4} />
+              <span>新建色块</span>
+            </button>
+            <span
+              className="mx-1.5 h-4 w-px"
+              style={{ background: "var(--border-hairline)" }}
+              aria-hidden
+            />
+          </>
+        )}
 
         <button
           type="button"
@@ -181,12 +194,12 @@ export function TopBar({
           className="btn"
           title={`随时呼出悬浮速记框 (${formatShortcutDisplay(quickShortcut)})`}
         >
-          <Sparkles className="w-3.5 h-3.5" style={{ color: "var(--pin-ink)" }} />
+          <Sparkles
+            className="w-3.5 h-3.5"
+            style={{ color: "var(--pin-ink)" }}
+          />
           <span>速记</span>
-          <kbd
-            className="hidden md:inline-block px-1 py-0.5 rounded text-[10px] font-mono"
-            style={{ background: "var(--bg-subtle)", color: "var(--text-muted)" }}
-          >
+          <kbd className="kbd hidden md:inline-flex">
             {formatShortcutDisplay(quickShortcut)}
           </kbd>
         </button>
@@ -194,13 +207,24 @@ export function TopBar({
         <button
           type="button"
           onClick={onOpenReminders}
-          className="btn"
-          title="配置 Tag 定时提醒、快捷键与本地备份"
+          className="btn relative"
+          title={
+            hasUpdate
+              ? "有新版本可用 · 点击配置定时提醒、偏好与更新"
+              : "配置 Tag 定时提醒、快捷键与本地备份"
+          }
         >
           <Bell className="w-3.5 h-3.5" />
           <span>提醒</span>
           {activeReminderCount > 0 && (
             <span className="count-badge">{activeReminderCount}</span>
+          )}
+          {hasUpdate && (
+            <span
+              className="w-1.5 h-1.5 rounded-full"
+              style={{ background: "var(--accent-solid)" }}
+              aria-label="有新版本"
+            />
           )}
         </button>
 

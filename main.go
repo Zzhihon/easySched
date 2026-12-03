@@ -600,7 +600,7 @@ func (a *AppService) setupMainWindow() {
 		Hidden:          true,
 		TitleBarStyle:   mygo.TitleBarHiddenInset,
 		TitleBarHeight:  48,
-		BackgroundColor: "light-dark(#f7f6f3, #161618)",
+		BackgroundColor: "light-dark(#f6f4ef, #121214)",
 	})
 	win.OnReadyToShow(func() {
 		if !mygo.App.WasOpenedAtLogin() {
@@ -635,7 +635,7 @@ func (a *AppService) setupQuickPanel() {
 		Width:           560,
 		Height:          284,
 		DisableResize:   true,
-		BackgroundColor: "light-dark(#ffffff, #202024)",
+		BackgroundColor: "light-dark(#ffffff, #1c1c20)",
 	})
 	panel.OnClose(func(e *mygo.CloseEvent) {
 		a.mu.RLock()

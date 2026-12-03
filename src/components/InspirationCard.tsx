@@ -99,27 +99,20 @@ export function InspirationCard({
     setPlanning(false);
   };
 
-  const iconButton =
-    "p-1 rounded-md transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50";
-
   return (
     <article
       ref={cardRef}
-      className={`group rounded-2xl border p-3 transition-colors ${
+      className={`surface-card reveal-host rounded-2xl p-3.5 transition-[border-color,box-shadow,opacity] duration-150 hover:border-[var(--border-strong)] ${
         highlighted ? "animate-inspiration-flash" : ""
       }`}
       style={{
-        background: "var(--bg-surface)",
-        borderColor: insp.pinned
-          ? "var(--pin-border)"
-          : "var(--border-hairline)",
-        boxShadow: "var(--shadow-card)",
-        opacity: insp.tried ? 0.78 : 1,
+        borderColor: insp.pinned ? "var(--pin-border)" : undefined,
+        opacity: insp.tried ? 0.8 : 1,
       }}
     >
       {/* Personal note */}
       {editing ? (
-        <div className="space-y-2 mb-2">
+        <div className="space-y-2 mb-2.5">
           <textarea
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -135,26 +128,20 @@ export function InspirationCard({
             rows={3}
             autoFocus
             placeholder="为什么觉得有意思？想怎么用？支持 #标签"
-            className="w-full text-[13px] leading-relaxed bg-transparent outline-none resize-none rounded-lg p-1.5 border placeholder:text-[var(--text-muted)]"
-            style={{
-              borderColor: "var(--border-strong)",
-              color: "var(--text-primary)",
-            }}
+            className="field !h-auto !py-1.5 !text-[13px] leading-relaxed resize-none"
           />
           <div className="flex justify-end gap-1.5">
             <button
               type="button"
               onClick={() => setEditing(false)}
-              className="px-2 py-0.5 rounded-md text-xs hover:bg-[var(--bg-hover)]"
-              style={{ color: "var(--text-secondary)" }}
+              className="btn btn-xs"
             >
               取消
             </button>
             <button
               type="button"
               onClick={() => void saveEdit()}
-              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-medium"
-              style={{ background: "var(--text-primary)", color: "var(--bg-canvas)" }}
+              className="btn btn-xs btn-primary"
             >
               <Check className="w-3 h-3" />
               <span>保存</span>
@@ -164,7 +151,7 @@ export function InspirationCard({
       ) : insp.note ? (
         <p
           onDoubleClick={startEdit}
-          className={`mb-2 leading-[1.55] whitespace-pre-wrap break-words ${
+          className={`mb-2.5 leading-[1.58] whitespace-pre-wrap break-words ${
             hasLink ? "text-[13px]" : "text-[13.5px]"
           }`}
           style={{ color: "var(--text-primary)" }}
@@ -192,14 +179,17 @@ export function InspirationCard({
 
       {/* Tags */}
       {insp.tags.length > 0 && !editing && (
-        <div className="mt-2 flex flex-wrap gap-1">
+        <div className="mt-2.5 flex flex-wrap gap-1">
           {insp.tags.map((tag) => (
             <button
               key={tag}
               type="button"
               onClick={() => onClickTag(tag)}
-              className="px-1.5 py-0.5 rounded-md text-[11px] font-medium transition-colors hover:opacity-80"
-              style={{ background: "var(--bg-subtle)", color: "var(--text-secondary)" }}
+              className="px-1.5 py-0.5 rounded-md text-[11px] font-medium cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
+              style={{
+                background: "var(--bg-subtle)",
+                color: "var(--text-secondary)",
+              }}
             >
               #{tag}
             </button>
@@ -208,18 +198,22 @@ export function InspirationCard({
       )}
 
       {/* Footer: status, time and hover actions */}
-      <div className="mt-2 flex items-center justify-between gap-2 min-h-[24px]">
+      <div className="mt-2.5 flex items-center justify-between gap-2 min-h-[24px]">
         <div
-          className="flex items-center gap-1.5 text-[11px] min-w-0"
+          className="flex items-center gap-1.5 text-[11px] min-w-0 tabular-nums"
           style={{ color: "var(--text-muted)" }}
         >
           <button
             type="button"
             onClick={() => void patch({ tried: !insp.tried })}
-            className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full font-medium transition-colors hover:opacity-80"
+            className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium cursor-pointer transition-opacity hover:opacity-85"
             style={{
-              background: insp.tried ? "var(--tone-future-bg)" : "var(--tone-past-bg)",
-              color: insp.tried ? "var(--tone-future-ink)" : "var(--tone-past-ink)",
+              background: insp.tried
+                ? "var(--tone-future-bg)"
+                : "var(--tone-past-bg)",
+              color: insp.tried
+                ? "var(--tone-future-ink)"
+                : "var(--tone-past-ink)",
             }}
             title={insp.tried ? "标记回「想试试」" : "标记为「已试过」"}
           >
@@ -230,18 +224,23 @@ export function InspirationCard({
             )}
             <span>{insp.tried ? "已试过" : "想试试"}</span>
           </button>
-          {insp.pinned && <Pin className="w-3 h-3 shrink-0 text-amber-500 fill-amber-500/30" />}
+          {insp.pinned && (
+            <Pin
+              className="w-3 h-3 shrink-0"
+              style={{ color: "var(--pin-ink)", fill: "var(--pin-soft)" }}
+            />
+          )}
           <span className="truncate">{formatNoteTime(insp.createdAt)}</span>
         </div>
 
-        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+        <div className="reveal-on-hover flex items-center gap-0.5">
           {hasLink && (
             <button
               type="button"
               onClick={() => onOpen(insp.url ?? "")}
-              className={iconButton}
-              style={{ color: "var(--text-muted)" }}
+              className="btn btn-xs btn-icon"
               title="在浏览器中打开"
+              aria-label="在浏览器中打开"
             >
               <ExternalLink className="w-3 h-3" />
             </button>
@@ -253,18 +252,22 @@ export function InspirationCard({
               setPlanning((v) => !v);
               setEditing(false);
             }}
-            className={iconButton}
+            className="btn btn-xs btn-icon"
             style={{ color: "var(--accent-ink)" }}
             title="安排到今日任务去试试"
+            aria-label="安排到今日任务"
           >
             <ListPlus className="w-3 h-3" />
           </button>
           <button
             type="button"
             onClick={() => void patch({ pinned: !insp.pinned })}
-            className={iconButton}
-            style={{ color: insp.pinned ? "var(--pin-ink)" : "var(--text-muted)" }}
+            className="btn btn-xs btn-icon"
+            style={{
+              color: insp.pinned ? "var(--pin-ink)" : "var(--text-muted)",
+            }}
             title={insp.pinned ? "取消置顶" : "置顶"}
+            aria-label={insp.pinned ? "取消置顶" : "置顶"}
           >
             <Pin className="w-3 h-3" />
           </button>
@@ -273,9 +276,9 @@ export function InspirationCard({
               type="button"
               onClick={() => void refresh()}
               disabled={refreshing}
-              className={iconButton}
-              style={{ color: "var(--text-muted)" }}
+              className="btn btn-xs btn-icon"
               title="重新获取内容卡片"
+              aria-label="重新获取内容卡片"
             >
               {refreshing ? (
                 <Loader2 className="w-3 h-3 animate-spin" />
@@ -287,18 +290,18 @@ export function InspirationCard({
           <button
             type="button"
             onClick={startEdit}
-            className={iconButton}
-            style={{ color: "var(--text-muted)" }}
+            className="btn btn-xs btn-icon"
             title={insp.note ? "编辑备注" : "添加备注"}
+            aria-label={insp.note ? "编辑备注" : "添加备注"}
           >
             <Pencil className="w-3 h-3" />
           </button>
           <button
             type="button"
             onClick={() => onDelete(insp.id)}
-            className="p-1 rounded-md hover:bg-red-500/10 hover:text-red-500"
-            style={{ color: "var(--text-muted)" }}
+            className="btn btn-xs btn-icon btn-danger"
             title="删除"
+            aria-label="删除灵感"
           >
             <Trash2 className="w-3 h-3" />
           </button>
@@ -308,11 +311,14 @@ export function InspirationCard({
       {/* Plan a task to try it */}
       {planning && (
         <div
-          className="mt-2.5 pt-2.5 border-t space-y-2 animate-fade-slide"
+          className="mt-2.5 pt-2.5 border-t space-y-2.5 animate-fade-slide"
           style={{ borderColor: "var(--border-hairline)" }}
         >
-          <div className="text-[11.5px] font-medium" style={{ color: "var(--text-secondary)" }}>
-            加入今天的哪个色块？任务完成后这条灵感会自动标记为「已试过」
+          <div
+            className="text-[11.5px] font-medium"
+            style={{ color: "var(--text-secondary)" }}
+          >
+            加入今天的哪个色块？任务完成后会自动标记为「已试过」
           </div>
           <BlockChips
             blocks={blocks}
@@ -324,8 +330,7 @@ export function InspirationCard({
             <button
               type="button"
               onClick={() => setPlanning(false)}
-              className="px-2 py-1 rounded-lg text-xs hover:bg-[var(--bg-hover)]"
-              style={{ color: "var(--text-secondary)" }}
+              className="btn btn-xs"
             >
               取消
             </button>
@@ -333,8 +338,7 @@ export function InspirationCard({
               type="button"
               onClick={() => void confirmPlan()}
               disabled={!targetBlockId}
-              className="px-3 py-1 rounded-lg text-xs font-medium text-white disabled:opacity-40"
-              style={{ background: "var(--accent-ink)" }}
+              className="btn btn-xs btn-primary"
             >
               加入今日任务
             </button>

@@ -58,9 +58,9 @@ export function MiniCalendar({
         <button
           type="button"
           onClick={() => goMonth(-1)}
-          className="p-1 rounded-lg transition-colors hover:bg-[var(--bg-hover)]"
-          style={{ color: "var(--text-secondary)" }}
+          className="btn btn-xs btn-icon"
           title="上个月"
+          aria-label="上个月"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
@@ -75,9 +75,9 @@ export function MiniCalendar({
         <button
           type="button"
           onClick={() => goMonth(1)}
-          className="p-1 rounded-lg transition-colors hover:bg-[var(--bg-hover)]"
-          style={{ color: "var(--text-secondary)" }}
+          className="btn btn-xs btn-icon"
           title="下个月"
+          aria-label="下个月"
         >
           <ChevronRight className="w-4 h-4" />
         </button>
@@ -119,15 +119,15 @@ export function MiniCalendar({
               type="button"
               onClick={() => onSelectDate(cell.dateKey)}
               title={titleText}
-              className={`relative flex flex-col items-center justify-center rounded-xl transition-all tabular-nums ${
+              className={`relative flex flex-col items-center justify-center rounded-xl transition-colors cursor-pointer tabular-nums ${
                 compact ? "h-8 text-xs" : "h-9 text-[12.5px]"
-              }`}
+              } ${!isSelected ? "hover:bg-[var(--bg-hover)]" : ""}`}
               style={{
                 background: isSelected
                   ? "var(--text-primary)"
                   : isToday
-                    ? "var(--bg-subtle)"
-                    : "transparent",
+                    ? "var(--accent-soft)"
+                    : undefined,
                 color: isSelected
                   ? "var(--bg-canvas)"
                   : !cell.inMonth
@@ -135,11 +135,11 @@ export function MiniCalendar({
                     : isToday
                       ? "var(--accent-ink)"
                       : "var(--text-primary)",
-                opacity: !cell.inMonth && !isSelected ? 0.45 : 1,
+                opacity: !cell.inMonth && !isSelected ? 0.42 : 1,
                 fontWeight: isSelected || isToday ? 600 : 400,
                 boxShadow:
                   isToday && !isSelected
-                    ? "inset 0 0 0 1px var(--border-strong)"
+                    ? "inset 0 0 0 1px color-mix(in srgb, var(--accent-ink) 28%, transparent)"
                     : "none",
               }}
             >

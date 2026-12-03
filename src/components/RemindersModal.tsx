@@ -125,6 +125,30 @@ export function RemindersModal({
     }
   }, [open, systemStatus?.quickShortcut]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (formOpen) {
+          setEditingId(undefined);
+          setTag("");
+          setTime("09:30");
+          setRepeat("weekdays");
+          setDaysOfWeek([1, 3, 5]);
+          setOnceDate(todayKey());
+          setOnlyWhenOpen(false);
+          setMessage("");
+          setFormError("");
+          setFormOpen(false);
+        } else {
+          onClose();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, formOpen, onClose]);
+
   if (!open) return null;
 
   const resetForm = () => {
@@ -217,18 +241,13 @@ export function RemindersModal({
   const shortcutActive = Boolean(systemStatus?.shortcutActive);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-[2px] p-4"
-      onClick={onClose}
-    >
+    <div className="modal-backdrop" onClick={onClose}>
       <div
-        className="w-full max-w-[600px] max-h-[85vh] flex flex-col rounded-2xl border overflow-hidden animate-fade-slide"
-        style={{
-          background: "var(--bg-surface)",
-          borderColor: "var(--border-hairline)",
-          boxShadow: "var(--shadow-float)",
-        }}
+        className="modal-card w-full max-w-[600px] max-h-[85vh] flex flex-col overflow-hidden animate-modal"
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="提醒与偏好设置"
       >
         {/* Header: section tabs and close */}
         <div
@@ -257,17 +276,20 @@ export function RemindersModal({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setTab(key)}
-                  className="section-tab inline-flex items-center gap-1.5 h-full px-3 rounded-lg text-[12.5px] leading-none"
+                  className="section-tab inline-flex items-center gap-1.5 h-full px-3 rounded-lg text-[12.5px] leading-none cursor-pointer"
                   style={{
                     background: active ? "var(--bg-surface)" : "transparent",
                     color: active ? "var(--text-primary)" : "var(--text-muted)",
                     fontWeight: active ? 600 : 500,
                     boxShadow: active
-                      ? "0 0 0 1px var(--border-hairline), 0 1px 2px rgba(0, 0, 0, 0.08)"
+                      ? "0 0 0 1px var(--border-hairline), inset 0 1px 0 var(--surface-highlight), var(--shadow-xs)"
                       : "none",
                   }}
                 >
-                  <Icon className="w-[14px] h-[14px]" />
+                  <Icon
+                    className="w-[14px] h-[14px]"
+                    style={{ color: active ? "var(--accent-ink)" : "currentColor" }}
+                  />
                   <span>{label}</span>
                   {count > 0 && <span className="count-badge">{count}</span>}
                 </button>
@@ -278,8 +300,8 @@ export function RemindersModal({
           <button
             type="button"
             onClick={onClose}
-            className="btn btn-icon"
-            title="关闭"
+            className="btn btn-sm btn-icon"
+            title="关闭 (Esc)"
             aria-label="关闭"
           >
             <X className="w-4 h-4" />
@@ -575,43 +597,24 @@ export function RemindersModal({
 
                   <div className="settings-row">
                     <div className="settings-row-title">外观</div>
-                    <div
-                      className="inline-flex items-center h-7 p-[2px] rounded-[9px]"
-                      style={{
-                        background: "var(--bg-subtle)",
-                        boxShadow: "inset 0 0 0 1px var(--border-hairline)",
-                      }}
-                      role="group"
-                      aria-label="外观"
-                    >
+                    <div className="segmented" role="group" aria-label="外观">
                       {(
                         [
                           ["system", "跟随系统"],
                           ["light", "浅色"],
                           ["dark", "深色"],
                         ] as const
-                      ).map(([val, label]) => {
-                        const active = themeMode === val;
-                        return (
-                          <button
-                            key={val}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => void onUpdateTheme(val)}
-                            className="h-full px-2.5 rounded-[7px] text-[12px] transition-all"
-                            style={{
-                              background: active ? "var(--bg-surface)" : "transparent",
-                              color: active ? "var(--text-primary)" : "var(--text-muted)",
-                              fontWeight: active ? 600 : 500,
-                              boxShadow: active
-                                ? "0 0 0 1px var(--border-hairline), 0 1px 2px rgba(0, 0, 0, 0.08)"
-                                : "none",
-                            }}
-                          >
-                            {label}
-                          </button>
-                        );
-                      })}
+                      ).map(([val, label]) => (
+                        <button
+                          key={val}
+                          type="button"
+                          aria-pressed={themeMode === val}
+                          onClick={() => void onUpdateTheme(val)}
+                          className="segmented-item"
+                        >
+                          {label}
+                        </button>
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -631,9 +634,11 @@ export function RemindersModal({
                       className="status-pill"
                       style={{
                         background: shortcutActive
-                          ? "var(--tone-future-bg)"
-                          : "var(--tone-past-bg)",
-                        color: shortcutActive ? "var(--success-ink)" : "var(--warn-ink)",
+                          ? "var(--success-soft)"
+                          : "var(--warn-soft)",
+                        color: shortcutActive
+                          ? "var(--success-ink)"
+                          : "var(--warn-ink)",
                       }}
                     >
                       {shortcutActive ? "已生效" : "未生效"}

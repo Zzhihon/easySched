@@ -118,6 +118,7 @@ export function TaskItem({
           await onReturnToOrigin(id);
           setEditing(false);
         }}
+        onSetDeadline={onSetDeadline}
         onCancel={() => setEditing(false)}
       />
     );

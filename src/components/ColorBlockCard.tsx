@@ -362,21 +362,22 @@ export function ColorBlockCard({
       {!collapsed && (
         <>
           <div
-            className={`px-2.5 flex-1 space-y-0.5 min-h-[36px] ${
+            className={`px-2.5 flex-1 space-y-0.5 ${
               isBoard ? "max-h-[calc(100vh-256px)] overflow-y-auto" : ""
             }`}
           >
             {visibleTasks.length === 0 ? (
-              <div
-                className="px-2 py-2.5 text-xs"
-                style={{ color: "var(--text-muted)" }}
-              >
-                {activeTagFilter
-                  ? `该分区下暂无 #${activeTagFilter} 任务`
-                  : tasks.length > 0 && hideCompleted
-                    ? "该分区任务已全部完成"
-                    : "暂无安排，在下方回车即可快速记录"}
-              </div>
+              // An empty block needs no notice: the add row below says what to do.
+              (activeTagFilter || tasks.length > 0) && (
+                <div
+                  className="px-2 py-1.5 text-xs"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  {activeTagFilter
+                    ? `这里没有 #${activeTagFilter} 的任务`
+                    : "这个分区的任务都完成了"}
+                </div>
+              )
             ) : (
               visibleTasks.map((task) => (
                 <TaskItem
@@ -400,18 +401,9 @@ export function ColorBlockCard({
           </div>
 
           {/* Inline Quick Add Bar */}
-          <div className="px-2.5 pb-3 pt-2 mt-1">
-            <div
-              className="flex items-center gap-2 rounded-xl px-2.5 py-1.5 border transition-colors focus-within:border-[var(--border-strong)]"
-              style={{
-                background: isDark
-                  ? "rgba(0, 0, 0, 0.22)"
-                  : "rgba(255, 255, 255, 0.72)",
-                borderColor: isDark
-                  ? "rgba(255, 255, 255, 0.07)"
-                  : "rgba(28, 25, 23, 0.07)",
-              }}
-            >
+          {/* Quiet until used: a plain "+ add" line that becomes a field on focus */}
+          <div className="px-2.5 pb-2.5 pt-1">
+            <div className="quick-add flex items-center gap-2 rounded-xl px-2 py-1.5">
               <Plus
                 className="w-3.5 h-3.5 shrink-0"
                 style={{ color: palette.accent }}
@@ -429,12 +421,13 @@ export function ColorBlockCard({
                 placeholder={
                   activeTagFilter
                     ? `添加 #${activeTagFilter} 任务，回车确认…`
-                    : "添加任务… 支持 #标签，回车确认"
+                    : "添加任务"
                 }
-                className="w-full text-[12.5px] bg-transparent outline-none placeholder:text-[var(--text-muted)]"
+                className="w-full text-[13px] bg-transparent outline-none placeholder:text-[var(--text-muted)]"
                 style={{ color: "var(--text-primary)" }}
+                title="支持 #标签；写 #ddl 会标记为截止日"
               />
-              {draft.trim() && (
+              {draft.trim() ? (
                 <button
                   type="button"
                   onClick={() => void handleQuickAdd()}
@@ -444,6 +437,13 @@ export function ColorBlockCard({
                 >
                   添加
                 </button>
+              ) : (
+                <span
+                  className="quick-add-hint shrink-0 text-[10.5px] whitespace-nowrap"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  #标签 · 回车
+                </span>
               )}
             </div>
           </div>

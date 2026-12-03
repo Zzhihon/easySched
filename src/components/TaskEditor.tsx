@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   Clock,
+  Flag,
   Hash,
   Plus,
   Repeat,
@@ -30,6 +31,8 @@ interface TaskEditorProps {
   knownTags: string[];
   onSave: (input: UpdateTaskInput) => Promise<void>;
   onReturnToOrigin?: (taskId: string) => Promise<void>;
+  /** Saves the DDL mark, which is not part of UpdateTaskInput. */
+  onSetDeadline?: (taskId: string, deadline: boolean) => void;
   onCancel: () => void;
 }
 
@@ -73,6 +76,7 @@ export function TaskEditor({
   knownTags,
   onSave,
   onReturnToOrigin,
+  onSetDeadline,
   onCancel,
 }: TaskEditorProps) {
   const [title, setTitle] = useState(task.title);
@@ -83,6 +87,7 @@ export function TaskEditor({
   const [date, setDate] = useState(task.date);
   const [reminderTime, setReminderTime] = useState(task.reminderTime ?? "");
   const [noRollover, setNoRollover] = useState(Boolean(task.noRollover));
+  const [deadline, setDeadline] = useState(Boolean(task.deadline));
 
   const [openPopover, setOpenPopover] = useState<PopoverKind>(null);
   const [tagSearch, setTagSearch] = useState("");
@@ -146,6 +151,9 @@ export function TaskEditor({
         reminderTime: reminderTime.trim() || undefined,
         noRollover,
       });
+      if (deadline !== Boolean(task.deadline)) {
+        onSetDeadline?.(task.id, deadline);
+      }
     } finally {
       setSaving(false);
     }
@@ -767,7 +775,32 @@ export function TaskEditor({
             )}
           </div>
 
-          {/* 5. Per-task Next-Day Retention Toggle */}
+          {/* 5. Deadline (DDL) toggle */}
+          {onSetDeadline && (
+            <button
+              type="button"
+              aria-pressed={deadline}
+              onClick={() => setDeadline((v) => !v)}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11.5px] font-medium transition-colors hover:bg-[var(--bg-hover)]"
+              style={{
+                background: deadline
+                  ? "color-mix(in srgb, var(--danger-ink) 12%, transparent)"
+                  : "var(--bg-subtle)",
+                color: deadline ? "var(--danger-ink)" : "var(--text-secondary)",
+              }}
+              title={
+                deadline
+                  ? "这一天是截止日：会出现在日历和「接下来」里，不会被顺延。点击取消"
+                  : "把这一天标记为截止日（DDL）"
+              }
+            >
+              <Flag className="w-3 h-3 opacity-80" />
+              <span>{deadline ? "截止日" : "DDL"}</span>
+            </button>
+          )}
+
+          {/* 6. Per-task Next-Day Retention Toggle: a deadline never rolls over, so it has none */}
+          {!deadline && (
           <button
             type="button"
             onClick={() => setNoRollover((v) => !v)}
@@ -794,6 +827,7 @@ export function TaskEditor({
               </>
             )}
           </button>
+          )}
 
           {/* 6. Return rolled-over task back to its origin date */}
           {task.originDate &&
@@ -817,20 +851,20 @@ export function TaskEditor({
 
         {/* Right: Cancel + Save */}
         <div className="flex items-center gap-1.5 ml-auto">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="px-2.5 py-1 rounded-lg text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
-            style={{ color: "var(--text-secondary)" }}
+          <span
+            className="hidden lg:inline text-[10.5px] mr-1"
+            style={{ color: "var(--text-muted)" }}
           >
+            ↵ 保存 · Esc 取消
+          </span>
+          <button type="button" onClick={onCancel} className="btn btn-sm">
             取消
           </button>
           <button
             type="button"
             disabled={!title.trim() || saving}
             onClick={() => void handleSave()}
-            className="px-3 py-1 rounded-lg text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-40"
-            style={{ background: palette.accent }}
+            className="btn btn-sm btn-primary"
             title="保存 (Enter 或 ⌘↵)"
           >
             保存

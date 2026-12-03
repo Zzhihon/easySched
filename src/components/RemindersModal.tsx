@@ -4,7 +4,7 @@ import {
   BellRing,
   Download,
   FolderOpen,
-  Keyboard,
+  SlidersHorizontal,
   Pencil,
   Plus,
   RefreshCw,
@@ -108,6 +108,8 @@ export function RemindersModal({
   const [message, setMessage] = useState("");
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
+  // The list comes first; the form opens to add or edit a rule.
+  const [formOpen, setFormOpen] = useState(false);
 
   // Settings state
   const [shortcutDraft, setShortcutDraft] = useState(
@@ -182,6 +184,7 @@ export function RemindersModal({
         enabled: true,
       });
       resetForm();
+      setFormOpen(false);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "保存失败");
     } finally {
@@ -200,13 +203,26 @@ export function RemindersModal({
     }
   };
 
+  const openForm = () => {
+    resetForm();
+    setFormOpen(true);
+  };
+
+  const closeForm = () => {
+    resetForm();
+    setFormOpen(false);
+  };
+
+  const cleanTag = tag.replace(/^#+/, "");
+  const shortcutActive = Boolean(systemStatus?.shortcutActive);
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-[2px] p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl max-h-[85vh] flex flex-col rounded-2xl border overflow-hidden animate-fade-slide"
+        className="w-full max-w-[600px] max-h-[85vh] flex flex-col rounded-2xl border overflow-hidden animate-fade-slide"
         style={{
           background: "var(--bg-surface)",
           borderColor: "var(--border-hairline)",
@@ -214,323 +230,93 @@ export function RemindersModal({
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header + Tabs */}
+        {/* Header: section tabs and close */}
         <div
-          className="px-5 pt-4 pb-3 border-b flex items-center justify-between"
+          className="px-4 h-[52px] shrink-0 border-b flex items-center justify-between"
           style={{ borderColor: "var(--border-hairline)" }}
         >
-          <div className="flex items-center gap-1 p-1 rounded-xl" style={{ background: "var(--bg-subtle)" }}>
-            <button
-              type="button"
-              onClick={() => setTab("reminders")}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all"
-              style={{
-                background: tab === "reminders" ? "var(--bg-surface)" : "transparent",
-                color: tab === "reminders" ? "var(--text-primary)" : "var(--text-secondary)",
-                boxShadow: tab === "reminders" ? "var(--shadow-card)" : "none",
-              }}
-            >
-              <Bell className="w-3.5 h-3.5" />
-              <span>Tag 定时提醒 ({reminders.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab("settings")}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all"
-              style={{
-                background: tab === "settings" ? "var(--bg-surface)" : "transparent",
-                color: tab === "settings" ? "var(--text-primary)" : "var(--text-secondary)",
-                boxShadow: tab === "settings" ? "var(--shadow-card)" : "none",
-              }}
-            >
-              <Keyboard className="w-3.5 h-3.5" />
-              <span>偏好与数据</span>
-            </button>
+          <div
+            className="inline-flex items-center h-8 p-[3px] rounded-[11px]"
+            style={{
+              background: "var(--bg-subtle)",
+              boxShadow: "inset 0 0 0 1px var(--border-hairline)",
+            }}
+            role="tablist"
+          >
+            {(
+              [
+                { key: "reminders", label: "提醒", Icon: Bell, count: reminders.length },
+                { key: "settings", label: "偏好与数据", Icon: SlidersHorizontal, count: 0 },
+              ] as const
+            ).map(({ key, label, Icon, count }) => {
+              const active = tab === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTab(key)}
+                  className="section-tab inline-flex items-center gap-1.5 h-full px-3 rounded-lg text-[12.5px] leading-none"
+                  style={{
+                    background: active ? "var(--bg-surface)" : "transparent",
+                    color: active ? "var(--text-primary)" : "var(--text-muted)",
+                    fontWeight: active ? 600 : 500,
+                    boxShadow: active
+                      ? "0 0 0 1px var(--border-hairline), 0 1px 2px rgba(0, 0, 0, 0.08)"
+                      : "none",
+                  }}
+                >
+                  <Icon className="w-[14px] h-[14px]" />
+                  <span>{label}</span>
+                  {count > 0 && <span className="count-badge">{count}</span>}
+                </button>
+              );
+            })}
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void onTestReminder("")}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium hover:bg-[var(--bg-hover)]"
-              style={{
-                borderColor: "var(--border-hairline)",
-                color: "var(--text-secondary)",
-              }}
-            >
-              <BellRing className="w-3.5 h-3.5 text-amber-500" />
-              <span>测试系统通知</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-[var(--bg-hover)]"
-              style={{ color: "var(--text-muted)" }}
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="btn btn-icon"
+            title="关闭"
+            aria-label="关闭"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
           {tab === "reminders" ? (
             <>
-              {/* Rule Form */}
-              <form
-                onSubmit={(e) => void handleSaveRule(e)}
-                className="rounded-2xl border p-4 space-y-3.5"
-                style={{
-                  background: "var(--bg-canvas)",
-                  borderColor: "var(--border-hairline)",
-                }}
-              >
-                <div className="flex items-center justify-between">
-                  <h4 className="text-[13px] font-semibold" style={{ color: "var(--text-primary)" }}>
-                    {editingId ? "编辑 Tag 提醒规则" : "新建 Tag 定时提醒"}
-                  </h4>
-                  {editingId && (
-                    <button
-                      type="button"
-                      onClick={resetForm}
-                      className="text-xs hover:underline"
-                      style={{ color: "var(--text-muted)" }}
-                    >
-                      取消编辑
-                    </button>
-                  )}
-                </div>
-
-                {/* Tag + Time row */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11.5px] font-medium mb-1" style={{ color: "var(--text-secondary)" }}>
-                      目标标签 (#Tag)
-                    </label>
-                    <input
-                      type="text"
-                      value={tag}
-                      onChange={(e) => setTag(e.target.value)}
-                      placeholder="例如：日报、晨会、项目A"
-                      className="w-full px-3 py-1.5 rounded-xl border text-xs outline-none focus:border-[var(--border-strong)]"
-                      style={{
-                        background: "var(--bg-surface)",
-                        borderColor: "var(--border-hairline)",
-                        color: "var(--text-primary)",
-                      }}
-                    />
-                    {knownTags.length > 0 && (
-                      <div className="mt-1.5 flex flex-wrap gap-1">
-                        {knownTags.slice(0, 8).map((kt) => (
-                          <button
-                            key={kt}
-                            type="button"
-                            onClick={() => setTag(kt)}
-                            className="px-1.5 py-0.5 rounded-md text-[11px] transition-colors"
-                            style={{
-                              background:
-                                tag.replace(/^#+/, "") === kt
-                                  ? "var(--accent-soft)"
-                                  : "var(--bg-surface)",
-                              color:
-                                tag.replace(/^#+/, "") === kt
-                                  ? "var(--accent-ink)"
-                                  : "var(--text-muted)",
-                            }}
-                          >
-                            #{kt}
-                          </button>
-                        ))}
-                      </div>
-                    )}
+              <section>
+                <div className="flex items-end justify-between mb-1.5">
+                  <div className="settings-label" style={{ marginBottom: 0 }}>
+                    按标签定时提醒
                   </div>
-
-                  <div>
-                    <label className="block text-[11.5px] font-medium mb-1" style={{ color: "var(--text-secondary)" }}>
-                      提醒时间
-                    </label>
-                    <input
-                      type="time"
-                      value={time}
-                      onChange={(e) => setTime(e.target.value)}
-                      required
-                      className="w-full px-3 py-1.5 rounded-xl border text-xs outline-none focus:border-[var(--border-strong)]"
-                      style={{
-                        background: "var(--bg-surface)",
-                        borderColor: "var(--border-hairline)",
-                        color: "var(--text-primary)",
-                      }}
-                    />
-                    <p className="mt-1.5 text-[11px]" style={{ color: "var(--text-muted)" }}>
-                      到点自动汇总该标签下的待办并弹出系统通知
-                    </p>
-                  </div>
-                </div>
-
-                {/* Repeat cadence */}
-                <div>
-                  <label className="block text-[11.5px] font-medium mb-1.5" style={{ color: "var(--text-secondary)" }}>
-                    提醒频率
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(
-                      [
-                        ["daily", "每天"],
-                        ["weekdays", "工作日"],
-                        ["custom", "自定义周几"],
-                        ["once", "单次日期"],
-                      ] as const
-                    ).map(([key, label]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => setRepeat(key)}
-                        className="px-3 py-1 rounded-lg border text-xs font-medium transition-colors"
-                        style={{
-                          background:
-                            repeat === key
-                              ? "var(--accent-soft)"
-                              : "var(--bg-surface)",
-                          borderColor:
-                            repeat === key
-                              ? "var(--accent-ink)"
-                              : "var(--border-hairline)",
-                          color:
-                            repeat === key
-                              ? "var(--accent-ink)"
-                              : "var(--text-secondary)",
-                        }}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {repeat === "custom" && (
-                    <div className="mt-2 flex items-center gap-1.5">
-                      {WEEKDAYS.map((wd) => {
-                        const active = daysOfWeek.includes(wd.val);
-                        return (
-                          <button
-                            key={wd.val}
-                            type="button"
-                            onClick={() => toggleDay(wd.val)}
-                            className="w-8 h-8 rounded-full border text-xs font-medium transition-colors"
-                            style={{
-                              background: active
-                                ? "var(--accent-ink)"
-                                : "var(--bg-surface)",
-                              borderColor: active
-                                ? "var(--accent-ink)"
-                                : "var(--border-hairline)",
-                              color: active ? "#fff" : "var(--text-secondary)",
-                            }}
-                          >
-                            {wd.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {repeat === "once" && (
-                    <div className="mt-2">
-                      <input
-                        type="date"
-                        value={onceDate}
-                        onChange={(e) => setOnceDate(e.target.value)}
-                        className="px-3 py-1.5 rounded-xl border text-xs outline-none"
-                        style={{
-                          background: "var(--bg-surface)",
-                          borderColor: "var(--border-hairline)",
-                          color: "var(--text-primary)",
-                        }}
-                      />
-                    </div>
-                  )}
-                </div>
-
-                {/* Optional message + OnlyWhenOpen */}
-                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                  <input
-                    type="text"
-                    value={message}
-                    onChange={(e) => setMessage(e.target.value)}
-                    placeholder="自定义附言（可选，例如：下班前检查并发送日报）"
-                    className="flex-1 px-3 py-1.5 rounded-xl border text-xs outline-none focus:border-[var(--border-strong)]"
-                    style={{
-                      background: "var(--bg-surface)",
-                      borderColor: "var(--border-hairline)",
-                      color: "var(--text-primary)",
-                    }}
-                  />
-                  <label
-                    className="shrink-0 inline-flex items-center gap-1.5 text-xs cursor-pointer"
-                    style={{ color: "var(--text-secondary)" }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={onlyWhenOpen}
-                      onChange={(e) => setOnlyWhenOpen(e.target.checked)}
-                    />
-                    <span>仅当有未完成项时提醒</span>
-                  </label>
-                </div>
-
-                {formError && (
-                  <p className="text-xs text-red-500">{formError}</p>
-                )}
-
-                <div className="flex justify-end">
                   <button
-                    type="submit"
-                    disabled={saving}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-40"
-                    style={{
-                      background: "var(--text-primary)",
-                      color: "var(--bg-canvas)",
-                    }}
+                    type="button"
+                    onClick={() => void onTestReminder("")}
+                    className="btn btn-sm"
+                    title="发一条测试通知，确认系统通知权限正常"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>{editingId ? "更新规则" : "添加提醒规则"}</span>
+                    <BellRing className="w-3.5 h-3.5" />
+                    <span>测试通知</span>
                   </button>
                 </div>
-              </form>
 
-              {/* Existing Rules List */}
-              <div className="space-y-2">
-                <h4
-                  className="text-xs font-semibold uppercase tracking-wide"
-                  style={{ color: "var(--text-muted)" }}
-                >
-                  已设置的 Tag 提醒
-                </h4>
-
-                {reminders.length === 0 ? (
-                  <div
-                    className="rounded-2xl border border-dashed py-8 text-center text-xs"
-                    style={{
-                      borderColor: "var(--border-strong)",
-                      color: "var(--text-muted)",
-                    }}
-                  >
-                    还没有 Tag 定时提醒，在上方为常用标签（如 #日报、#复盘）设一个时间吧
-                  </div>
-                ) : (
-                  reminders.map((r) => (
+                <div className="settings-group">
+                  {reminders.map((r) => (
                     <div
                       key={r.id}
-                      className="rounded-2xl border px-4 py-3 flex items-center justify-between gap-3"
-                      style={{
-                        background: "var(--bg-canvas)",
-                        borderColor: "var(--border-hairline)",
-                        opacity: r.enabled ? 1 : 0.58,
-                      }}
+                      className="settings-row reveal-host"
+                      style={{ opacity: r.enabled ? 1 : 0.55 }}
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span
-                            className="px-2 py-0.5 rounded-md text-xs font-semibold"
+                            className="px-1.5 py-0.5 rounded-md text-[11.5px] font-semibold"
                             style={{
                               background: "var(--accent-soft)",
                               color: "var(--accent-ink)",
@@ -539,367 +325,460 @@ export function RemindersModal({
                             #{r.tag}
                           </span>
                           <span
-                            className="text-sm font-semibold tabular-nums"
+                            className="text-[13px] font-semibold tabular-nums"
                             style={{ color: "var(--text-primary)" }}
                           >
                             {r.time}
                           </span>
-                          <span className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                          <span className="text-[11.5px]" style={{ color: "var(--text-secondary)" }}>
                             {formatRepeatRule(r.repeat, r.daysOfWeek, r.onceDate)}
+                            {r.onlyWhenOpen ? " · 有待办时才提醒" : ""}
                           </span>
-                          {r.onlyWhenOpen && (
-                            <span
-                              className="px-1.5 py-0.5 rounded text-[10.5px]"
-                              style={{
-                                background: "var(--bg-subtle)",
-                                color: "var(--text-muted)",
-                              }}
-                            >
-                              有待办时触发
-                            </span>
-                          )}
                         </div>
                         {r.message && (
-                          <p className="mt-1 text-xs truncate" style={{ color: "var(--text-muted)" }}>
-                            {r.message}
-                          </p>
+                          <p className="settings-row-desc truncate">{r.message}</p>
                         )}
                       </div>
 
-                      <div className="shrink-0 flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => void onTestReminder(r.id)}
-                          className="px-2 py-1 rounded-lg border text-[11px] hover:bg-[var(--bg-hover)]"
-                          style={{
-                            borderColor: "var(--border-hairline)",
-                            color: "var(--text-secondary)",
-                          }}
-                          title="立即预览此规则的提醒效果"
-                        >
-                          试推
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => loadIntoForm(r)}
-                          className="p-1.5 rounded-lg hover:bg-[var(--bg-hover)]"
-                          style={{ color: "var(--text-muted)" }}
-                          title="编辑"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void onDeleteReminder(r.id)}
-                          className="p-1.5 rounded-lg hover:bg-red-500/10 hover:text-red-500"
-                          style={{ color: "var(--text-muted)" }}
-                          title="删除"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-
+                      <div className="shrink-0 flex items-center gap-0.5">
+                        <div className="reveal-on-hover flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            onClick={() => void onTestReminder(r.id)}
+                            className="btn btn-sm"
+                            title="立即预览这条提醒的通知效果"
+                          >
+                            试一下
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              loadIntoForm(r);
+                              setFormOpen(true);
+                            }}
+                            className="btn btn-sm btn-icon"
+                            title="编辑"
+                            aria-label={`编辑 #${r.tag} 提醒`}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void onDeleteReminder(r.id)}
+                            className="btn btn-sm btn-icon btn-danger"
+                            title="删除"
+                            aria-label={`删除 #${r.tag} 提醒`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                         <ToggleSwitch
                           checked={r.enabled}
                           onChange={(next) => void onToggleReminder(r.id, next)}
                           label={`启用 #${r.tag} 提醒`}
-                          className="ml-1"
+                          className="ml-1.5"
                         />
                       </div>
                     </div>
-                  ))
-                )}
-              </div>
-            </>
-          ) : (
-            <div className="space-y-4">
-              {/* Auto Rollover Setting */}
-              <div
-                className="rounded-2xl border p-4 flex items-center justify-between gap-4"
-                style={{
-                  background: "var(--bg-canvas)",
-                  borderColor: "var(--border-hairline)",
-                }}
-              >
-                <div>
-                  <h4
-                    className="text-[13px] font-semibold"
-                    style={{ color: "var(--text-primary)" }}
-                  >
-                    未完成任务自动保留到今天
-                  </h4>
-                  <p
-                    className="text-xs mt-0.5 leading-relaxed"
-                    style={{ color: "var(--text-muted)" }}
-                  >
-                    {rolloverMode !== "manual"
-                      ? "跨天后自动把往期未完成任务顺延到「今天」（并轻标原日期）；单条可在编辑器里设为「仅限当日」。"
-                      : "已切为手动模式：未完成任务留在原日，在「今天」或历史页顶部可按需一键移到今天。"}
-                  </p>
-                </div>
-                <ToggleSwitch
-                  checked={rolloverMode !== "manual"}
-                  onChange={(next) =>
-                    void onUpdateRolloverMode(next ? "auto" : "manual")
-                  }
-                  label="未完成任务自动保留到今天"
-                />
-              </div>
+                  ))}
 
-              {/* Global Shortcut */}
-              <div
-                className="rounded-2xl border p-4 space-y-3"
-                style={{
-                  background: "var(--bg-canvas)",
-                  borderColor: "var(--border-hairline)",
-                }}
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h4 className="text-[13px] font-semibold" style={{ color: "var(--text-primary)" }}>
-                      全局悬浮速记快捷键
-                    </h4>
-                    <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
-                      在任何应用甚至全屏窗口上方直接呼出极简速记框
-                    </p>
-                  </div>
-                  <span
-                    className="px-2 py-0.5 rounded-full text-[11px] font-medium"
-                    style={{
-                      background: systemStatus?.shortcutActive
-                        ? "rgba(16, 185, 129, 0.14)"
-                        : "rgba(245, 158, 11, 0.14)",
-                      color: systemStatus?.shortcutActive ? "#10b981" : "#d97706",
-                    }}
-                  >
-                    {systemStatus?.shortcutActive ? "已生效" : "未注册"}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5">
-                  {SHORTCUT_PRESETS.map((sc) => {
-                    const active = shortcutDraft === sc;
-                    return (
-                      <button
-                        key={sc}
-                        type="button"
-                        onClick={() => void handleApplyShortcut(sc)}
-                        className="px-2.5 py-1 rounded-lg border text-xs font-mono transition-colors"
-                        style={{
-                          background: active
-                            ? "var(--accent-soft)"
-                            : "var(--bg-surface)",
-                          borderColor: active
-                            ? "var(--accent-ink)"
-                            : "var(--border-hairline)",
-                          color: active
-                            ? "var(--accent-ink)"
-                            : "var(--text-secondary)",
-                        }}
-                      >
-                        {formatShortcutDisplay(sc)}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={shortcutDraft}
-                    onChange={(e) => setShortcutDraft(e.target.value)}
-                    placeholder="如 Alt+Shift+Space"
-                    className="flex-1 px-3 py-1.5 rounded-xl border text-xs font-mono outline-none"
-                    style={{
-                      background: "var(--bg-surface)",
-                      borderColor: "var(--border-hairline)",
-                      color: "var(--text-primary)",
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void handleApplyShortcut(shortcutDraft)}
-                    className="px-3.5 py-1.5 rounded-xl text-xs font-medium"
-                    style={{
-                      background: "var(--text-primary)",
-                      color: "var(--bg-canvas)",
-                    }}
-                  >
-                    应用
-                  </button>
-                </div>
-
-                {(shortcutMsg || systemStatus?.shortcutError) && (
-                  <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                    {shortcutMsg || systemStatus?.shortcutError}
-                  </p>
-                )}
-              </div>
-
-              {/* Theme */}
-              <div
-                className="rounded-2xl border p-4 flex items-center justify-between gap-4"
-                style={{
-                  background: "var(--bg-canvas)",
-                  borderColor: "var(--border-hairline)",
-                }}
-              >
-                <div>
-                  <h4 className="text-[13px] font-semibold" style={{ color: "var(--text-primary)" }}>
-                    外观主题
-                  </h4>
-                  <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
-                    浅色暖纸感与深色静谧模式均针对色块分区专门调校
-                  </p>
-                </div>
-                <div className="flex gap-1 p-1 rounded-xl" style={{ background: "var(--bg-subtle)" }}>
-                  {(
-                    [
-                      ["system", "跟随系统"],
-                      ["light", "浅色"],
-                      ["dark", "深色"],
-                    ] as const
-                  ).map(([val, label]) => (
+                  {!formOpen && (
                     <button
-                      key={val}
                       type="button"
-                      onClick={() => void onUpdateTheme(val)}
-                      className="px-2.5 py-1 rounded-lg text-xs font-medium transition-all"
+                      onClick={openForm}
+                      className="settings-row w-full text-left transition-colors hover:bg-[var(--bg-hover)]"
                       style={{
-                        background:
-                          themeMode === val ? "var(--bg-surface)" : "transparent",
-                        color:
-                          themeMode === val
-                            ? "var(--text-primary)"
-                            : "var(--text-secondary)",
+                        justifyContent: "flex-start",
+                        gap: 8,
+                        borderRadius: reminders.length === 0 ? 14 : "0 0 14px 14px",
+                        color: "var(--accent-ink)",
                       }}
                     >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Version & self-update */}
-              <div
-                className="rounded-2xl border p-4 space-y-3"
-                style={{
-                  background: "var(--bg-canvas)",
-                  borderColor: "var(--border-hairline)",
-                }}
-              >
-                <div className="flex items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-[13px] font-semibold" style={{ color: "var(--text-primary)" }}>
-                        版本与更新
-                      </h4>
-                      {updateStatus?.availableVersion && (
-                        <span
-                          className="px-2 py-0.5 rounded-full text-[11px] font-medium"
-                          style={{
-                            background: "var(--tone-future-bg)",
-                            color: "var(--tone-future-ink)",
-                          }}
-                        >
-                          发现新版本 v{updateStatus.availableVersion}
+                      <Plus className="w-3.5 h-3.5" />
+                      <span className="text-[13px] font-medium">添加提醒</span>
+                      {reminders.length === 0 && (
+                        <span className="text-[11.5px]" style={{ color: "var(--text-muted)" }}>
+                          到点汇总某个标签下的待办，弹出系统通知
                         </span>
                       )}
-                    </div>
-                    <p className="text-xs mt-0.5 tabular-nums" style={{ color: "var(--text-muted)" }}>
-                      {updateStatus
-                        ? `当前版本 v${updateStatus.currentVersion} · ${
-                            updateStatus.lastCheck
-                              ? `上次检查 ${formatCheckTime(updateStatus.lastCheck)}`
-                              : "尚未检查过更新"
-                          }`
-                        : "加载中…"}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void onCheckForUpdates()}
-                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium hover:bg-[var(--bg-hover)]"
-                    style={{
-                      background: "var(--bg-surface)",
-                      borderColor: "var(--border-hairline)",
-                      color: "var(--text-primary)",
-                    }}
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>检查更新</span>
-                  </button>
+                    </button>
+                  )}
                 </div>
+              </section>
 
-                <div
-                  className="pt-3 border-t flex items-center justify-between gap-4"
-                  style={{ borderColor: "var(--border-hairline)" }}
+              {formOpen && (
+                <form
+                  onSubmit={(e) => void handleSaveRule(e)}
+                  className="settings-group animate-fade-slide"
                 >
-                  <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                    后台自动检查更新
-                    <span className="block" style={{ color: "var(--text-muted)" }}>
-                      启动后和每天各检查一次 GitHub Releases，只读取版本清单，不上传任何数据。
+                  <div className="settings-row">
+                    <span className="settings-row-title shrink-0 w-14">标签</span>
+                    <div className="flex-1 min-w-0">
+                      <input
+                        type="text"
+                        value={tag}
+                        onChange={(e) => setTag(e.target.value)}
+                        placeholder="例如：日报、晨会、项目A"
+                        autoFocus
+                        className="field"
+                      />
+                      {knownTags.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          {knownTags.slice(0, 8).map((kt) => (
+                            <button
+                              key={kt}
+                              type="button"
+                              aria-pressed={cleanTag === kt}
+                              onClick={() => setTag(kt)}
+                              className="chip"
+                              style={{ height: 22 }}
+                            >
+                              #{kt}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="settings-row">
+                    <span className="settings-row-title shrink-0 w-14">时间</span>
+                    <div className="flex-1 flex flex-wrap items-center gap-1.5">
+                      <input
+                        type="time"
+                        value={time}
+                        onChange={(e) => setTime(e.target.value)}
+                        required
+                        className="field tabular-nums"
+                        style={{ width: 108 }}
+                      />
+                      {(
+                        [
+                          ["daily", "每天"],
+                          ["weekdays", "工作日"],
+                          ["custom", "选周几"],
+                          ["once", "单次"],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          aria-pressed={repeat === key}
+                          onClick={() => setRepeat(key)}
+                          className="chip"
+                          style={{ height: 28, padding: "0 11px" }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {repeat === "custom" && (
+                    <div className="settings-row">
+                      <span className="settings-row-title shrink-0 w-14">周几</span>
+                      <div className="flex-1 flex items-center gap-1.5">
+                        {WEEKDAYS.map((wd) => (
+                          <button
+                            key={wd.val}
+                            type="button"
+                            aria-pressed={daysOfWeek.includes(wd.val)}
+                            onClick={() => toggleDay(wd.val)}
+                            className="chip"
+                            style={{ width: 30, height: 30, padding: 0, justifyContent: "center" }}
+                          >
+                            {wd.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {repeat === "once" && (
+                    <div className="settings-row">
+                      <span className="settings-row-title shrink-0 w-14">日期</span>
+                      <div className="flex-1">
+                        <input
+                          type="date"
+                          value={onceDate}
+                          onChange={(e) => setOnceDate(e.target.value)}
+                          className="field"
+                          style={{ width: 150 }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="settings-row">
+                    <span className="settings-row-title shrink-0 w-14">附言</span>
+                    <input
+                      type="text"
+                      value={message}
+                      onChange={(e) => setMessage(e.target.value)}
+                      placeholder="可选，例如：下班前检查并发送日报"
+                      className="field"
+                    />
+                  </div>
+
+                  <div className="settings-row">
+                    <div>
+                      <div className="settings-row-title">没有待办时不打扰</div>
+                      <div className="settings-row-desc">
+                        该标签下没有未完成任务时，跳过这次提醒
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={onlyWhenOpen}
+                      onChange={setOnlyWhenOpen}
+                      label="没有待办时不打扰"
+                    />
+                  </div>
+
+                  <div className="settings-row">
+                    <span className="text-[11.5px]" style={{ color: "var(--danger-ink)" }}>
+                      {formError}
                     </span>
-                  </p>
-                  <ToggleSwitch
-                    checked={Boolean(updateStatus?.automaticChecks)}
-                    onChange={(next) => void onSetAutomaticUpdateChecks(next)}
-                    label="后台自动检查更新"
-                  />
-                </div>
+                    <div className="flex items-center gap-1.5">
+                      <button type="button" onClick={closeForm} className="btn">
+                        取消
+                      </button>
+                      <button type="submit" disabled={saving} className="btn btn-primary">
+                        {editingId ? "保存修改" : "添加提醒"}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              )}
+            </>
+          ) : (
+            <>
+              <section>
+                <div className="settings-label">通用</div>
+                <div className="settings-group">
+                  <div className="settings-row">
+                    <div>
+                      <div className="settings-row-title">未完成任务自动保留到今天</div>
+                      <div className="settings-row-desc">
+                        {rolloverMode !== "manual"
+                          ? "跨天后把往期未完成的任务顺延到今天，并标出原日期；单条任务可设为「仅限当日」。"
+                          : "已关闭：未完成任务留在原日期，需要时在任务页手动移到今天。"}
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={rolloverMode !== "manual"}
+                      onChange={(next) =>
+                        void onUpdateRolloverMode(next ? "auto" : "manual")
+                      }
+                      label="未完成任务自动保留到今天"
+                    />
+                  </div>
 
-                {updateStatus && !updateStatus.canUpdate && (
-                  <p className="text-xs leading-relaxed" style={{ color: "var(--text-muted)" }}>
-                    当前构建无法自动更新：开发模式或未签名更新的构建不带更新功能，应用所在目录不可写时也无法替换。请使用正式发布的版本，并放在「应用程序」文件夹。
-                  </p>
-                )}
-              </div>
+                  <div className="settings-row">
+                    <div className="settings-row-title">外观</div>
+                    <div
+                      className="inline-flex items-center h-7 p-[2px] rounded-[9px]"
+                      style={{
+                        background: "var(--bg-subtle)",
+                        boxShadow: "inset 0 0 0 1px var(--border-hairline)",
+                      }}
+                      role="group"
+                      aria-label="外观"
+                    >
+                      {(
+                        [
+                          ["system", "跟随系统"],
+                          ["light", "浅色"],
+                          ["dark", "深色"],
+                        ] as const
+                      ).map(([val, label]) => {
+                        const active = themeMode === val;
+                        return (
+                          <button
+                            key={val}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => void onUpdateTheme(val)}
+                            className="h-full px-2.5 rounded-[7px] text-[12px] transition-all"
+                            style={{
+                              background: active ? "var(--bg-surface)" : "transparent",
+                              color: active ? "var(--text-primary)" : "var(--text-muted)",
+                              fontWeight: active ? 600 : 500,
+                              boxShadow: active
+                                ? "0 0 0 1px var(--border-hairline), 0 1px 2px rgba(0, 0, 0, 0.08)"
+                                : "none",
+                            }}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </section>
 
-              {/* Local Storage & Backup */}
-              <div
-                className="rounded-2xl border p-4 space-y-3"
-                style={{
-                  background: "var(--bg-canvas)",
-                  borderColor: "var(--border-hairline)",
-                }}
-              >
-                <div>
-                  <h4 className="text-[13px] font-semibold" style={{ color: "var(--text-primary)" }}>
-                    纯本地数据与备份
-                  </h4>
-                  <p className="text-xs mt-1 font-mono break-all" style={{ color: "var(--text-muted)" }}>
-                    {systemStatus?.dataPath || "加载中…"}
-                  </p>
+              <section>
+                <div className="settings-label">悬浮速记快捷键</div>
+                <div className="settings-group">
+                  <div className="settings-row">
+                    <div>
+                      <div className="settings-row-title">全局快捷键</div>
+                      <div className="settings-row-desc">
+                        在任何应用上方（包括全屏窗口）呼出速记框
+                      </div>
+                    </div>
+                    <span
+                      className="status-pill"
+                      style={{
+                        background: shortcutActive
+                          ? "var(--tone-future-bg)"
+                          : "var(--tone-past-bg)",
+                        color: shortcutActive ? "var(--success-ink)" : "var(--warn-ink)",
+                      }}
+                    >
+                      {shortcutActive ? "已生效" : "未生效"}
+                    </span>
+                  </div>
+
+                  <div className="settings-row" style={{ display: "block" }}>
+                    <div className="flex flex-wrap gap-1.5">
+                      {SHORTCUT_PRESETS.map((sc) => (
+                        <button
+                          key={sc}
+                          type="button"
+                          aria-pressed={shortcutDraft === sc}
+                          onClick={() => void handleApplyShortcut(sc)}
+                          className="chip font-mono"
+                          style={{ height: 28, padding: "0 10px" }}
+                        >
+                          {formatShortcutDisplay(sc)}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="mt-2 flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={shortcutDraft}
+                        onChange={(e) => setShortcutDraft(e.target.value)}
+                        placeholder="自定义，如 Alt+Shift+Space"
+                        className="field font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleApplyShortcut(shortcutDraft)}
+                        className="btn btn-secondary shrink-0"
+                      >
+                        应用
+                      </button>
+                    </div>
+                    {(shortcutMsg || systemStatus?.shortcutError) && (
+                      <p className="settings-row-desc mt-2">
+                        {shortcutMsg || systemStatus?.shortcutError}
+                      </p>
+                    )}
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void onRevealData()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium hover:bg-[var(--bg-hover)]"
-                    style={{
-                      background: "var(--bg-surface)",
-                      borderColor: "var(--border-hairline)",
-                      color: "var(--text-primary)",
-                    }}
-                  >
-                    <FolderOpen className="w-3.5 h-3.5" />
-                    <span>打开数据目录</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void onExportBackup()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium hover:bg-[var(--bg-hover)]"
-                    style={{
-                      background: "var(--bg-surface)",
-                      borderColor: "var(--border-hairline)",
-                      color: "var(--text-primary)",
-                    }}
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>导出 JSON 备份</span>
-                  </button>
+              </section>
+
+              <section>
+                <div className="settings-label">版本与更新</div>
+                <div className="settings-group">
+                  <div className="settings-row">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="settings-row-title tabular-nums">
+                          {updateStatus ? `v${updateStatus.currentVersion}` : "加载中…"}
+                        </span>
+                        {updateStatus?.availableVersion && (
+                          <span
+                            className="status-pill"
+                            style={{
+                              background: "var(--accent-soft)",
+                              color: "var(--accent-ink)",
+                            }}
+                          >
+                            有新版本 v{updateStatus.availableVersion}
+                          </span>
+                        )}
+                      </div>
+                      <div className="settings-row-desc tabular-nums">
+                        {updateStatus?.lastCheck
+                          ? `上次检查 ${formatCheckTime(updateStatus.lastCheck)}`
+                          : "尚未检查过更新"}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void onCheckForUpdates()}
+                      className="btn btn-secondary shrink-0"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>检查更新</span>
+                    </button>
+                  </div>
+
+                  <div className="settings-row">
+                    <div>
+                      <div className="settings-row-title">后台自动检查</div>
+                      <div className="settings-row-desc">
+                        启动后和每天各检查一次 GitHub Releases，只读取版本清单，不上传任何数据。
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={Boolean(updateStatus?.automaticChecks)}
+                      onChange={(next) => void onSetAutomaticUpdateChecks(next)}
+                      label="后台自动检查更新"
+                    />
+                  </div>
+
+                  {updateStatus && !updateStatus.canUpdate && (
+                    <div className="settings-row">
+                      <div className="settings-row-desc" style={{ marginTop: 0 }}>
+                        当前构建无法自动更新：开发模式或未签名更新的构建不带更新功能，应用所在目录不可写时也无法替换。请使用正式发布的版本，并放在「应用程序」文件夹。
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </div>
-            </div>
+              </section>
+
+              <section>
+                <div className="settings-label">本地数据</div>
+                <div className="settings-group">
+                  <div className="settings-row">
+                    <div className="min-w-0">
+                      <div className="settings-row-title">数据文件</div>
+                      <div className="settings-row-desc font-mono break-all">
+                        {systemStatus?.dataPath || "加载中…"}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void onRevealData()}
+                      className="btn btn-secondary shrink-0"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5" />
+                      <span>在访达中显示</span>
+                    </button>
+                  </div>
+                  <div className="settings-row">
+                    <div>
+                      <div className="settings-row-title">备份</div>
+                      <div className="settings-row-desc">
+                        把全部任务、随手记、灵感和设置导出为一个 JSON 文件
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void onExportBackup()}
+                      className="btn btn-secondary shrink-0"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>导出备份</span>
+                    </button>
+                  </div>
+                </div>
+              </section>
+            </>
           )}
         </div>
       </div>

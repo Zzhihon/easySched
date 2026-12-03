@@ -96,3 +96,86 @@ export function formatShortcutDisplay(shortcut: string): string {
     .replace(/Space/gi, "Space")
     .replace(/\+/g, " ");
 }
+
+export interface DayTaskStat {
+  total: number;
+  done: number;
+  open: number;
+}
+
+export interface CalendarCell {
+  dateKey: string;
+  day: number;
+  inMonth: boolean;
+}
+
+/**
+ * Returns a Monday-first 6x7 (or 5x7) calendar grid for the given year & 0-based month.
+ */
+export function getMonthGrid(year: number, monthIndex: number): CalendarCell[] {
+  const firstOfMonth = new Date(year, monthIndex, 1);
+  // Convert Sun=0..Sat=6 -> Mon=0..Sun=6
+  const startOffset = (firstOfMonth.getDay() + 6) % 7;
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const totalCells = startOffset + daysInMonth > 35 ? 42 : 35;
+
+  const cells: CalendarCell[] = [];
+  for (let i = 0; i < totalCells; i++) {
+    const dt = new Date(year, monthIndex, 1 - startOffset + i);
+    cells.push({
+      dateKey: toDateKey(dt),
+      day: dt.getDate(),
+      inMonth: dt.getMonth() === monthIndex,
+    });
+  }
+  return cells;
+}
+
+/**
+ * Returns Monday..Sunday (7 date keys) for the week containing dateKey.
+ */
+export function getWeekDays(dateKey: string): {
+  dateKey: string;
+  day: number;
+  weekdayShort: string;
+}[] {
+  const dt = parseDateKey(dateKey);
+  const monOffset = (dt.getDay() + 6) % 7;
+  const monday = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - monOffset);
+  const labels = ["一", "二", "三", "四", "五", "六", "日"];
+  return labels.map((weekdayShort, i) => {
+    const cur = new Date(
+      monday.getFullYear(),
+      monday.getMonth(),
+      monday.getDate() + i,
+    );
+    return {
+      dateKey: toDateKey(cur),
+      day: cur.getDate(),
+      weekdayShort,
+    };
+  });
+}
+
+export function formatRelativeDayDistance(dateKey: string): {
+  label: string;
+  diffDays: number;
+} {
+  const target = parseDateKey(dateKey);
+  const now = parseDateKey(todayKey());
+  const diffDays = Math.round(
+    (target.getTime() - now.getTime()) / (24 * 60 * 60 * 1000),
+  );
+  if (diffDays === 0) return { label: "今天", diffDays };
+  if (diffDays === -1) return { label: "昨天", diffDays };
+  if (diffDays === 1) return { label: "明天", diffDays };
+  if (diffDays === -2) return { label: "前天", diffDays };
+  if (diffDays === 2) return { label: "后天", diffDays };
+  if (diffDays < 0) return { label: `${Math.abs(diffDays)} 天前`, diffDays };
+  return { label: `${diffDays} 天后`, diffDays };
+}
+
+export function formatShortMonthDay(dateKey: string): string {
+  const dt = parseDateKey(dateKey);
+  return `${dt.getMonth() + 1}/${dt.getDate()}`;
+}

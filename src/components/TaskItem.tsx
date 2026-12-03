@@ -1,7 +1,19 @@
-import { useState } from "react";
-import { Check, Clock, Pencil, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowRightToLine,
+  CalendarOff,
+  Check,
+  Clock,
+  History,
+  Pencil,
+  Trash2,
+  Undo2,
+  X,
+} from "lucide-react";
 import type { ProjectBlock, Task, UpdateTaskInput } from "../mygo";
 import type { BlockPalette } from "../lib/colors";
+import { formatShortMonthDay, todayKey } from "../lib/dates";
+import { TaskEditor } from "./TaskEditor";
 
 interface TaskItemProps {
   task: Task;
@@ -13,10 +25,12 @@ interface TaskItemProps {
   onToggle: (taskId: string) => void;
   onUpdate: (input: UpdateTaskInput) => Promise<void>;
   onDelete: (taskId: string) => void;
+  onMoveToToday: (taskId: string) => void;
+  onReturnToOrigin: (taskId: string) => Promise<void>;
   onClickTag: (tag: string) => void;
 }
 
-const QUICK_TIMES = ["09:30", "12:00", "14:30", "17:30", "20:00"];
+const QUICK_TIMES = ["09:30", "11:30", "14:00", "17:30", "20:00"];
 
 export function TaskItem({
   task,
@@ -28,45 +42,32 @@ export function TaskItem({
   onToggle,
   onUpdate,
   onDelete,
+  onMoveToToday,
+  onReturnToOrigin,
   onClickTag,
 }: TaskItemProps) {
   const [editing, setEditing] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
+  const [customHour, setCustomHour] = useState("09");
+  const [customMin, setCustomMin] = useState("30");
+  const timePopoverRef = useRef<HTMLDivElement | null>(null);
 
-  const [title, setTitle] = useState(task.title);
-  const [note, setNote] = useState(task.note ?? "");
-  const [tags, setTags] = useState<string[]>(task.tags);
-  const [tagDraft, setTagDraft] = useState("");
-  const [blockId, setBlockId] = useState(task.blockId);
-  const [date, setDate] = useState(task.date);
-  const [reminderTime, setReminderTime] = useState(task.reminderTime ?? "");
+  useEffect(() => {
+    if (!showTimePicker) return;
+    const onDocDown = (e: MouseEvent) => {
+      if (!timePopoverRef.current?.contains(e.target as Node)) {
+        setShowTimePicker(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocDown);
+    return () => document.removeEventListener("mousedown", onDocDown);
+  }, [showTimePicker]);
 
-  const startEdit = () => {
-    setTitle(task.title);
-    setNote(task.note ?? "");
-    setTags(task.tags);
-    setTagDraft("");
-    setBlockId(task.blockId);
-    setDate(task.date);
-    setReminderTime(task.reminderTime ?? "");
-    setShowTimePicker(false);
-    setEditing(true);
-  };
-
-  const handleSave = async () => {
-    const trimmed = title.trim();
-    if (!trimmed) return;
-    await onUpdate({
-      id: task.id,
-      blockId,
-      date,
-      title: trimmed,
-      note: note.trim() || undefined,
-      done: task.done,
-      tags,
-      reminderTime: reminderTime.trim() || undefined,
-    });
-    setEditing(false);
+  const openTimePopover = () => {
+    const m = /^(\d{2}):(\d{2})$/.exec(task.reminderTime ?? "");
+    setCustomHour(m ? m[1]! : "09");
+    setCustomMin(m ? m[2]! : "30");
+    setShowTimePicker((v) => !v);
   };
 
   const handleQuickReminder = async (timeValue: string) => {
@@ -79,202 +80,55 @@ export function TaskItem({
       done: task.done,
       tags: task.tags,
       reminderTime: timeValue || undefined,
+      noRollover: Boolean(task.noRollover),
     });
     setShowTimePicker(false);
   };
 
-  const addDraftTag = (raw: string) => {
-    const clean = raw.trim().replace(/^#+/, "");
-    if (!clean) return;
-    if (!tags.some((t) => t.toLowerCase() === clean.toLowerCase())) {
-      setTags([...tags, clean]);
-    }
-    setTagDraft("");
+  const applyCustomQuickTime = () => {
+    const h = Math.min(
+      23,
+      Math.max(0, Number.parseInt(customHour || "0", 10) || 0),
+    );
+    const m = Math.min(
+      59,
+      Math.max(0, Number.parseInt(customMin || "0", 10) || 0),
+    );
+    void handleQuickReminder(
+      `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`,
+    );
   };
 
   if (editing) {
     return (
-      <div
-        className="rounded-xl p-2.5 border animate-fade-slide space-y-2"
-        style={{
-          background: "var(--bg-surface)",
-          borderColor: palette.accent,
+      <TaskEditor
+        task={task}
+        isDark={isDark}
+        allBlocks={allBlocks}
+        knownTags={knownTags}
+        onSave={async (input) => {
+          await onUpdate(input);
+          setEditing(false);
         }}
-      >
-        <input
-          type="text"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              void handleSave();
-            } else if (e.key === "Escape") {
-              setEditing(false);
-            }
-          }}
-          autoFocus
-          className="w-full text-[13.5px] font-medium bg-transparent outline-none"
-          style={{ color: "var(--text-primary)" }}
-          placeholder="任务标题（可输入 #标签）"
-        />
-
-        <textarea
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          rows={2}
-          className="w-full text-xs bg-transparent outline-none resize-none rounded-lg px-2 py-1.5 border"
-          style={{
-            color: "var(--text-secondary)",
-            borderColor: "var(--border-hairline)",
-          }}
-          placeholder="补充说明（可选）"
-        />
-
-        {/* Tags editor */}
-        <div className="flex flex-wrap items-center gap-1">
-          {tags.map((t) => (
-            <span
-              key={t}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium"
-              style={{
-                background: isDark ? palette.accentSoftDark : palette.accentSoftLight,
-                color: isDark ? palette.headerInkDark : palette.headerInkLight,
-              }}
-            >
-              #{t}
-              <button
-                type="button"
-                onClick={() => setTags(tags.filter((x) => x !== t))}
-                className="opacity-70 hover:opacity-100"
-              >
-                <X className="w-2.5 h-2.5" />
-              </button>
-            </span>
-          ))}
-          <input
-            type="text"
-            value={tagDraft}
-            onChange={(e) => setTagDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if ((e.key === "Enter" || e.key === " ") && !e.nativeEvent.isComposing) {
-                if (tagDraft.trim()) {
-                  e.preventDefault();
-                  addDraftTag(tagDraft);
-                }
-              }
-            }}
-            placeholder="+ 添加标签"
-            className="text-[11px] px-1.5 py-0.5 rounded bg-transparent outline-none w-20"
-            style={{ color: "var(--text-secondary)" }}
-          />
-        </div>
-
-        {/* Quick pick from existing tags */}
-        {knownTags.filter((kt) => !tags.includes(kt)).length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {knownTags
-              .filter((kt) => !tags.includes(kt))
-              .slice(0, 6)
-              .map((kt) => (
-                <button
-                  key={kt}
-                  type="button"
-                  onClick={() => addDraftTag(kt)}
-                  className="px-1.5 py-0.5 rounded-full text-[10.5px] border transition-colors hover:bg-[var(--bg-hover)]"
-                  style={{
-                    borderColor: "var(--border-hairline)",
-                    color: "var(--text-muted)",
-                  }}
-                >
-                  +#{kt}
-                </button>
-              ))}
-          </div>
-        )}
-
-        {/* Block, Date, Reminder row */}
-        <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-          <select
-            value={blockId}
-            onChange={(e) => setBlockId(e.target.value)}
-            className="rounded-md px-2 py-1 text-xs border outline-none"
-            style={{
-              background: "var(--bg-subtle)",
-              borderColor: "var(--border-hairline)",
-              color: "var(--text-primary)",
-            }}
-          >
-            {allBlocks.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className="rounded-md px-2 py-1 text-xs border outline-none"
-            style={{
-              background: "var(--bg-subtle)",
-              borderColor: "var(--border-hairline)",
-              color: "var(--text-primary)",
-            }}
-          />
-
-          <div className="flex items-center gap-1">
-            <Clock className="w-3.5 h-3.5" style={{ color: "var(--text-muted)" }} />
-            <input
-              type="time"
-              value={reminderTime}
-              onChange={(e) => setReminderTime(e.target.value)}
-              className="rounded-md px-1.5 py-1 text-xs border outline-none"
-              style={{
-                background: "var(--bg-subtle)",
-                borderColor: "var(--border-hairline)",
-                color: "var(--text-primary)",
-              }}
-            />
-            {reminderTime && (
-              <button
-                type="button"
-                onClick={() => setReminderTime("")}
-                className="text-[11px] px-1 hover:underline"
-                style={{ color: "var(--text-muted)" }}
-              >
-                清除
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="flex justify-end gap-1.5 pt-1">
-          <button
-            type="button"
-            onClick={() => setEditing(false)}
-            className="px-2.5 py-1 rounded-lg text-xs transition-colors hover:bg-[var(--bg-hover)]"
-            style={{ color: "var(--text-secondary)" }}
-          >
-            取消
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleSave()}
-            className="px-3 py-1 rounded-lg text-xs font-medium text-white transition-opacity hover:opacity-90"
-            style={{ background: palette.accent }}
-          >
-            保存
-          </button>
-        </div>
-      </div>
+        onReturnToOrigin={async (id) => {
+          await onReturnToOrigin(id);
+          setEditing(false);
+        }}
+        onCancel={() => setEditing(false)}
+      />
     );
   }
 
+  const today = todayKey();
+  const isRolledOver = Boolean(task.originDate && task.originDate < task.date);
+  const isPastOpen = !task.done && task.date < today;
+  const showDayOnlyBadge = Boolean(
+    task.noRollover && !task.done && task.date >= today,
+  );
+
   return (
     <div
-      className="group relative rounded-xl px-2 py-2 transition-colors"
+      className="group relative rounded-xl px-2 py-2 transition-colors hover:bg-black/[0.025] dark:hover:bg-white/[0.03]"
       style={{
         background: highlighted
           ? isDark
@@ -287,7 +141,10 @@ export function TaskItem({
         {/* Custom circular checkbox */}
         <button
           type="button"
-          onClick={() => onToggle(task.id)}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggle(task.id);
+          }}
           className="mt-[2px] shrink-0 w-[18px] h-[18px] rounded-full border-[1.75px] flex items-center justify-center transition-all"
           style={{
             borderColor: task.done ? palette.accent : `${palette.accent}99`,
@@ -298,35 +155,159 @@ export function TaskItem({
           {task.done && <Check className="w-3 h-3 text-white stroke-[2.75]" />}
         </button>
 
-        {/* Task body */}
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <span
-              onDoubleClick={startEdit}
-              className={`text-[13.5px] leading-[1.45] break-words transition-opacity ${
-                task.done ? "line-through opacity-50" : ""
-              }`}
-              style={{ color: "var(--text-primary)" }}
-            >
-              {task.title}
-            </span>
+        {/* Task body — click text directly to edit smoothly */}
+        <div
+          className="min-w-0 flex-1 cursor-text"
+          onClick={() => {
+            setShowTimePicker(false);
+            setEditing(true);
+          }}
+        >
+          <div>
+            {/* Title and meta pills (origin date, reminder, tags) share one row; pills wrap only when the title leaves no room */}
+            <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span
+                className={`text-[13.5px] leading-[1.45] break-words transition-opacity ${
+                  task.done ? "line-through opacity-50" : ""
+                }`}
+                style={{ color: "var(--text-primary)" }}
+              >
+                {task.title}
+              </span>
 
-            {/* Hover action icons */}
-            <div className="shrink-0 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+              {(isRolledOver ||
+                showDayOnlyBadge ||
+                task.reminderTime ||
+                task.tags.length > 0) && (
+                <div
+                  className="flex flex-wrap items-center gap-1.5"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {isRolledOver && (
+                    <span
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10.5px] font-medium tabular-nums"
+                      style={{
+                        background: "var(--tone-past-bg)",
+                        color: "var(--tone-past-ink)",
+                      }}
+                      title={`原计划于 ${task.originDate}，未完成自动顺延至此`}
+                    >
+                      <History className="w-2.5 h-2.5 opacity-80" />
+                      <span>自 {formatShortMonthDay(task.originDate!)}</span>
+                    </span>
+                  )}
+
+                  {showDayOnlyBadge && (
+                    <span
+                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10.5px]"
+                      style={{
+                        background: "var(--bg-subtle)",
+                        color: "var(--text-muted)",
+                      }}
+                      title="已设为仅限当日，过了今天不会自动顺延"
+                    >
+                      <CalendarOff className="w-2.5 h-2.5 opacity-75" />
+                      <span>仅当日</span>
+                    </span>
+                  )}
+
+                  {task.reminderTime && (
+                    <button
+                      type="button"
+                      onClick={openTimePopover}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-medium tabular-nums transition-opacity hover:opacity-80"
+                      style={{
+                        background: isDark
+                          ? "rgba(255, 255, 255, 0.08)"
+                          : "rgba(28, 25, 23, 0.06)",
+                        color: task.done
+                          ? "var(--text-muted)"
+                          : "var(--text-secondary)",
+                      }}
+                      title="点击调整提醒时间"
+                    >
+                      <Clock
+                        className="w-2.5 h-2.5"
+                        style={{ color: palette.accent }}
+                      />
+                      <span>{task.reminderTime}</span>
+                    </button>
+                  )}
+
+                  {task.tags.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => onClickTag(tag)}
+                      className="px-1.5 py-0.5 rounded-md text-[11px] font-medium transition-opacity hover:opacity-80"
+                      style={{
+                        background: isDark
+                          ? palette.accentSoftDark
+                          : palette.accentSoftLight,
+                        color: isDark
+                          ? palette.headerInkDark
+                          : palette.headerInkLight,
+                      }}
+                      title={`筛选标签 #${tag}`}
+                    >
+                      #{tag}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Hover action icons — float over the row's right edge so they reserve no width from the title and pills */}
+            <div
+              className="absolute right-1.5 top-1 z-10 flex items-center gap-0.5 p-0.5 rounded-lg border opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition-opacity"
+              style={{
+                background: "var(--bg-surface)",
+                borderColor: "var(--border-hairline)",
+                boxShadow: "var(--shadow-card)",
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {isPastOpen && (
+                <button
+                  type="button"
+                  onClick={() => onMoveToToday(task.id)}
+                  className="p-1 rounded-md transition-colors hover:bg-[var(--bg-hover)]"
+                  style={{ color: "var(--accent-ink)" }}
+                  title="移到今天继续"
+                >
+                  <ArrowRightToLine className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {isRolledOver && !task.done && (
+                <button
+                  type="button"
+                  onClick={() => void onReturnToOrigin(task.id)}
+                  className="p-1 rounded-md transition-colors hover:bg-[var(--bg-hover)]"
+                  style={{ color: "var(--text-muted)" }}
+                  title={`退回原日 (${formatShortMonthDay(task.originDate!)}) 并仅限当日`}
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setShowTimePicker((v) => !v)}
+                onClick={openTimePopover}
                 className="p-1 rounded-md transition-colors hover:bg-[var(--bg-hover)]"
                 style={{
-                  color: task.reminderTime ? palette.accent : "var(--text-muted)",
+                  color: task.reminderTime
+                    ? palette.accent
+                    : "var(--text-muted)",
                 }}
-                title="设置单任务提醒时间"
+                title="快速设置提醒时间"
               >
                 <Clock className="w-3.5 h-3.5" />
               </button>
               <button
                 type="button"
-                onClick={startEdit}
+                onClick={() => {
+                  setShowTimePicker(false);
+                  setEditing(true);
+                }}
                 className="p-1 rounded-md transition-colors hover:bg-[var(--bg-hover)]"
                 style={{ color: "var(--text-muted)" }}
                 title="编辑任务"
@@ -354,108 +335,135 @@ export function TaskItem({
             </p>
           )}
 
-          {/* Meta pills: reminder time + tags */}
-          {(task.reminderTime || task.tags.length > 0) && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              {task.reminderTime && (
-                <button
-                  type="button"
-                  onClick={() => setShowTimePicker((v) => !v)}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-medium transition-opacity hover:opacity-80"
-                  style={{
-                    background: isDark
-                      ? "rgba(255, 255, 255, 0.08)"
-                      : "rgba(28, 25, 23, 0.06)",
-                    color: task.done ? "var(--text-muted)" : "var(--text-secondary)",
-                  }}
-                  title="点击调整提醒时间"
-                >
-                  <Clock className="w-2.5 h-2.5" style={{ color: palette.accent }} />
-                  <span>{task.reminderTime}</span>
-                </button>
-              )}
-
-              {task.tags.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => onClickTag(tag)}
-                  className="px-1.5 py-0.5 rounded-md text-[11px] font-medium transition-opacity hover:opacity-80"
-                  style={{
-                    background: isDark
-                      ? palette.accentSoftDark
-                      : palette.accentSoftLight,
-                    color: isDark ? palette.headerInkDark : palette.headerInkLight,
-                  }}
-                  title={`筛选标签 #${tag}`}
-                >
-                  #{tag}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Quick inline reminder picker */}
+          {/* Quick inline reminder popover (clean custom HH:MM, no native gray chrome) */}
           {showTimePicker && (
             <div
-              className="mt-2 p-2 rounded-xl border animate-fade-slide flex flex-wrap items-center gap-1.5"
+              ref={timePopoverRef}
+              onClick={(e) => e.stopPropagation()}
+              className="mt-2 p-2.5 rounded-xl border animate-fade-slide space-y-2"
               style={{
                 background: "var(--bg-surface)",
                 borderColor: "var(--border-hairline)",
+                boxShadow: "var(--shadow-float)",
               }}
             >
-              {QUICK_TIMES.map((qt) => (
-                <button
-                  key={qt}
-                  type="button"
-                  onClick={() => void handleQuickReminder(qt)}
-                  className="px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors hover:bg-[var(--bg-hover)]"
-                  style={{
-                    background:
-                      task.reminderTime === qt
-                        ? isDark
-                          ? palette.accentSoftDark
-                          : palette.accentSoftLight
-                        : "var(--bg-subtle)",
-                    color:
-                      task.reminderTime === qt
-                        ? palette.accent
-                        : "var(--text-secondary)",
-                  }}
-                >
-                  {qt}
-                </button>
-              ))}
-              <input
-                type="time"
-                defaultValue={task.reminderTime ?? ""}
-                onChange={(e) => {
-                  if (e.target.value) void handleQuickReminder(e.target.value);
-                }}
-                className="px-1.5 py-0.5 rounded-md text-[11px] border outline-none"
-                style={{
-                  background: "var(--bg-subtle)",
-                  borderColor: "var(--border-hairline)",
-                  color: "var(--text-primary)",
-                }}
-              />
-              {task.reminderTime && (
-                <button
-                  type="button"
-                  onClick={() => void handleQuickReminder("")}
-                  className="ml-auto text-[11px] px-1.5 py-0.5 rounded hover:bg-red-500/10 text-red-500"
-                >
-                  移除提醒
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setShowTimePicker(false)}
-                className="p-0.5 rounded hover:bg-[var(--bg-hover)]"
-                style={{ color: "var(--text-muted)" }}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {QUICK_TIMES.map((qt) => {
+                  const active = task.reminderTime === qt;
+                  return (
+                    <button
+                      key={qt}
+                      type="button"
+                      onClick={() => void handleQuickReminder(qt)}
+                      className="px-2 py-1 rounded-lg text-[11px] font-medium tabular-nums transition-colors hover:bg-[var(--bg-hover)]"
+                      style={{
+                        background: active
+                          ? isDark
+                            ? palette.accentSoftDark
+                            : palette.accentSoftLight
+                          : "var(--bg-subtle)",
+                        color: active
+                          ? isDark
+                            ? palette.headerInkDark
+                            : palette.headerInkLight
+                          : "var(--text-secondary)",
+                      }}
+                    >
+                      {qt}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div
+                className="pt-2 border-t flex items-center justify-between gap-2"
+                style={{ borderColor: "var(--border-hairline)" }}
               >
-                <X className="w-3 h-3" />
-              </button>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={2}
+                    value={customHour}
+                    onChange={(e) =>
+                      setCustomHour(
+                        e.target.value.replace(/\D/g, "").slice(0, 2),
+                      )
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        applyCustomQuickTime();
+                      }
+                    }}
+                    className="w-8 text-center py-0.5 rounded-md border text-[11.5px] font-medium tabular-nums outline-none"
+                    style={{
+                      background: "var(--bg-canvas)",
+                      borderColor: "var(--border-hairline)",
+                      color: "var(--text-primary)",
+                    }}
+                    aria-label="小时"
+                  />
+                  <span
+                    className="text-xs font-semibold"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    :
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={2}
+                    value={customMin}
+                    onChange={(e) =>
+                      setCustomMin(
+                        e.target.value.replace(/\D/g, "").slice(0, 2),
+                      )
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        applyCustomQuickTime();
+                      }
+                    }}
+                    className="w-8 text-center py-0.5 rounded-md border text-[11.5px] font-medium tabular-nums outline-none"
+                    style={{
+                      background: "var(--bg-canvas)",
+                      borderColor: "var(--border-hairline)",
+                      color: "var(--text-primary)",
+                    }}
+                    aria-label="分钟"
+                  />
+                  <button
+                    type="button"
+                    onClick={applyCustomQuickTime}
+                    className="ml-1 px-2 py-0.5 rounded-md text-[11px] font-medium text-white"
+                    style={{ background: palette.accent }}
+                  >
+                    设定
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  {task.reminderTime && (
+                    <button
+                      type="button"
+                      onClick={() => void handleQuickReminder("")}
+                      className="text-[11px] px-1.5 py-0.5 rounded-md hover:bg-red-500/10 text-red-500"
+                    >
+                      移除
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowTimePicker(false)}
+                    className="p-0.5 rounded hover:bg-[var(--bg-hover)]"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
             </div>
           )}
         </div>

@@ -77,15 +77,23 @@ func (s *Scheduler) CheckNow() {
 	s.CheckAt(s.now())
 }
 
-// CheckAt evaluates due reminders for a specific timestamp (exported for unit tests).
+// CheckAt evaluates due reminders (and automatic daily task rollover) for a specific timestamp.
 func (s *Scheduler) CheckAt(now time.Time) {
+	dateStr := now.Format("2006-01-02")
 	snap := s.store.Snapshot()
+
+	// 0. Automatic midnight/next-day rollover when enabled.
+	if snap.Settings.RolloverMode == model.RolloverAuto {
+		if moved, err := s.store.RolloverOverdueTasks(dateStr, true); err == nil && moved > 0 {
+			snap = s.store.Snapshot()
+		}
+	}
+
 	blockNames := make(map[string]string, len(snap.Blocks))
 	for _, b := range snap.Blocks {
 		blockNames[b.ID] = b.Name
 	}
 
-	dateStr := now.Format("2006-01-02")
 	hhmm := now.Format("15:04")
 	firedKey := dateStr + "T" + hhmm
 

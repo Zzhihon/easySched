@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/updater"
 
 	"schednautix/internal/model"
 	"schednautix/internal/scheduler"
@@ -24,10 +25,11 @@ var trayIconPNG []byte
 
 // Typed events pushed from Go to frontend pages.
 var (
-	WorkspaceChanged = mygo.NewEvent[model.WorkspaceSnapshot]("workspace:changed")
-	ReminderFired    = mygo.NewEvent[model.ReminderNotification]("reminder:fired")
-	QuickPanelOpened = mygo.NewEvent[bool]("quickpanel:opened")
-	FocusRequested   = mygo.NewEvent[model.FocusTarget]("app:focus")
+	WorkspaceChanged    = mygo.NewEvent[model.WorkspaceSnapshot]("workspace:changed")
+	ReminderFired       = mygo.NewEvent[model.ReminderNotification]("reminder:fired")
+	QuickPanelOpened    = mygo.NewEvent[bool]("quickpanel:opened")
+	FocusRequested      = mygo.NewEvent[model.FocusTarget]("app:focus")
+	UpdateStatusChanged = mygo.NewEvent[model.UpdateStatus]("update:status")
 )
 
 // AppService exposes the personal companion app's backend methods to TypeScript.
@@ -35,6 +37,7 @@ type AppService struct {
 	mu             sync.RWMutex
 	store          *store.Store
 	sched          *scheduler.Scheduler
+	inspirations   *inspirationService
 	mainWin        *mygo.Window
 	quickPanel     *mygo.Window
 	tray           *mygo.Tray
@@ -161,6 +164,36 @@ func (a *AppService) CarryOverTasks(fromDate string, toDate string) (int, error)
 		return 0, err
 	}
 	return st.CarryOverTasks(fromDate, toDate)
+}
+
+// RolloverAllOverdue moves all unfinished tasks from any earlier date into toDate.
+func (a *AppService) RolloverAllOverdue(toDate string) (int, error) {
+	st, err := a.requireStore()
+	if err != nil {
+		return 0, err
+	}
+	if strings.TrimSpace(toDate) == "" {
+		toDate = time.Now().Format("2006-01-02")
+	}
+	return st.RolloverOverdueTasks(toDate, false)
+}
+
+// MoveTaskToToday moves a single task to today while preserving its origin date.
+func (a *AppService) MoveTaskToToday(taskID string) (model.Task, error) {
+	st, err := a.requireStore()
+	if err != nil {
+		return model.Task{}, err
+	}
+	return st.MoveTaskToToday(taskID, time.Now().Format("2006-01-02"))
+}
+
+// ReturnTaskToOrigin returns a rolled-over task back to its original day and marks it NoRollover.
+func (a *AppService) ReturnTaskToOrigin(taskID string) (model.Task, error) {
+	st, err := a.requireStore()
+	if err != nil {
+		return model.Task{}, err
+	}
+	return st.ReturnTaskToOrigin(taskID)
 }
 
 // CreateNote adds a quick capture entry to the scratchpad ("随手记").
@@ -294,6 +327,35 @@ func (a *AppService) UpdateThemeMode(mode model.ThemeMode) (model.AppSettings, e
 	return updated, nil
 }
 
+// UpdateBlockLayout persists the user's preferred color-block arrangement mode.
+func (a *AppService) UpdateBlockLayout(layout model.BlockLayout) (model.AppSettings, error) {
+	st, err := a.requireStore()
+	if err != nil {
+		return model.AppSettings{}, err
+	}
+	snap := st.Snapshot()
+	snap.Settings.BlockLayout = layout
+	return st.UpdateSettings(snap.Settings)
+}
+
+// UpdateRolloverMode switches between automatic next-day rollover and manual carry-over.
+// When switched to "auto", immediately rolls overdue tasks into today and returns the moved count.
+func (a *AppService) UpdateRolloverMode(mode model.RolloverMode) (int, error) {
+	st, err := a.requireStore()
+	if err != nil {
+		return 0, err
+	}
+	snap := st.Snapshot()
+	snap.Settings.RolloverMode = mode
+	if _, err := st.UpdateSettings(snap.Settings); err != nil {
+		return 0, err
+	}
+	if mode == model.RolloverAuto {
+		return st.RolloverOverdueTasks(time.Now().Format("2006-01-02"), true)
+	}
+	return 0, nil
+}
+
 // UpdateQuickShortcut changes and re-registers the global floating capture shortcut.
 func (a *AppService) UpdateQuickShortcut(shortcut string) (model.SystemStatus, error) {
 	st, err := a.requireStore()
@@ -373,6 +435,35 @@ func (a *AppService) ExportBackup(ctx context.Context) (string, error) {
 	return path, nil
 }
 
+// GetUpdateStatus returns the running version and the self-update preferences.
+func (a *AppService) GetUpdateStatus() model.UpdateStatus {
+	return currentUpdateStatus()
+}
+
+// CheckForUpdates opens the update window and checks GitHub Releases for a newer signed version.
+func (a *AppService) CheckForUpdates() {
+	updater.CheckForUpdates()
+}
+
+// SetAutomaticUpdateChecks turns the background update check (after launch, then daily) on or off.
+func (a *AppService) SetAutomaticUpdateChecks(on bool) model.UpdateStatus {
+	updater.SetAutomaticChecks(on)
+	return currentUpdateStatus()
+}
+
+func currentUpdateStatus() model.UpdateStatus {
+	status := model.UpdateStatus{
+		CurrentVersion:   mygo.App.Version(),
+		CanUpdate:        mygo.Updater.Enabled(),
+		AutomaticChecks:  updater.AutomaticChecks(),
+		AvailableVersion: updater.AvailableVersion(),
+	}
+	if last := updater.LastCheck(); !last.IsZero() {
+		status.LastCheck = last.Format(time.RFC3339)
+	}
+	return status
+}
+
 func (a *AppService) initRuntime() error {
 	dir, err := mygo.App.Path(mygo.PathUserData)
 	if err != nil {
@@ -384,6 +475,12 @@ func (a *AppService) initRuntime() error {
 		return fmt.Errorf("open store: %w", err)
 	}
 
+	if st.Snapshot().Settings.RolloverMode == model.RolloverAuto {
+		if _, err := st.RolloverOverdueTasks(time.Now().Format("2006-01-02"), true); err != nil {
+			log.Printf("initial auto rollover warning: %v", err)
+		}
+	}
+
 	st.SetOnChange(func(snap model.WorkspaceSnapshot) {
 		WorkspaceChanged.Broadcast(snap)
 	})
@@ -392,9 +489,17 @@ func (a *AppService) initRuntime() error {
 		a.dispatchNotification(n)
 	})
 
+	// Windows can only load the schemes registered before they are created.
+	mediaDir := mediaDirFor(dir)
+	if err := registerMediaScheme(mediaDir); err != nil {
+		return fmt.Errorf("register media scheme: %w", err)
+	}
+	inspirations := newInspirationService(st, mediaDir)
+
 	a.mu.Lock()
 	a.store = st
 	a.sched = sched
+	a.inspirations = inspirations
 	a.mu.Unlock()
 
 	snap := st.Snapshot()
@@ -415,14 +520,30 @@ func (a *AppService) initRuntime() error {
 	mygo.App.OnDidBecomeActive(func() {
 		mygo.ClearNotifications()
 	})
+	updater.OnChange(func() {
+		UpdateStatusChanged.Broadcast(currentUpdateStatus())
+	})
 
 	sched.Start()
+	go inspirations.resumePending()
 	return nil
 }
 
 func (a *AppService) setupMenuBar() {
 	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
-		{Role: mygo.RoleAppMenu},
+		// The default app menu, with "Check for Updates…" after About.
+		{Role: mygo.RoleAppMenu, Submenu: []*mygo.MenuItem{
+			{Role: mygo.RoleAbout},
+			updater.MenuItem(),
+			mygo.Separator(),
+			{Role: mygo.RoleServices},
+			mygo.Separator(),
+			{Role: mygo.RoleHide},
+			{Role: mygo.RoleHideOthers},
+			{Role: mygo.RoleUnhide},
+			mygo.Separator(),
+			{Role: mygo.RoleQuit},
+		}},
 		{Label: "文件", Submenu: []*mygo.MenuItem{
 			{Label: "打开主界面", Accelerator: "CmdOrCtrl+1", Click: func(*mygo.MenuItem, *mygo.Window) {
 				a.showMainWindow(model.FocusTarget{})
@@ -674,6 +795,8 @@ func applyTheme(mode model.ThemeMode) {
 func main() {
 	svc := &AppService{}
 	mygo.Bind(svc)
+	// Sparkle-style update window: checks GitHub Releases after launch and daily, installs signed updates.
+	mygo.Use(updater.Plugin)
 
 	// Allow mygo generate to inspect bindings without taking single-instance locks or touching files.
 	if os.Getenv("MYGO_GENERATE") == "" {

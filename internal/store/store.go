@@ -33,6 +33,8 @@ var (
 		model.ColorTeal:   true,
 		model.ColorCoral:  true,
 		model.ColorStone:  true,
+		model.ColorPearl:  true,
+		model.ColorOat:    true,
 	}
 	hhmmPattern   = regexp.MustCompile(`^([01]\d|2[0-3]):([0-5]\d)$`)
 	datePattern   = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
@@ -261,8 +263,9 @@ func (s *Store) CreateTask(in model.CreateTaskInput) (model.Task, error) {
 		return model.Task{}, errors.New("任务内容不能为空")
 	}
 	dateStr := strings.TrimSpace(in.Date)
+	todayStr := s.now().Format("2006-01-02")
 	if dateStr == "" {
-		dateStr = s.now().Format("2006-01-02")
+		dateStr = todayStr
 	}
 	if !datePattern.MatchString(dateStr) {
 		return model.Task{}, errors.New("日期格式需为 YYYY-MM-DD")
@@ -273,6 +276,8 @@ func (s *Store) CreateTask(in model.CreateTaskInput) (model.Task, error) {
 	}
 
 	tags := MergeTags(in.Tags, parsedTags)
+	// Retroactive tasks explicitly added onto a past date stay on that day unless moved.
+	noRollover := in.NoRollover || dateStr < todayStr
 
 	s.mu.Lock()
 	blockID := in.BlockID
@@ -284,23 +289,17 @@ func (s *Store) CreateTask(in model.CreateTaskInput) (model.Task, error) {
 		blockID = s.data.Blocks[0].ID
 	}
 
-	maxOrder := -1
-	for _, t := range s.data.Tasks {
-		if t.BlockID == blockID && t.Date == dateStr && t.Order > maxOrder {
-			maxOrder = t.Order
-		}
-	}
-
 	task := model.Task{
 		ID:           newID("tsk"),
 		BlockID:      blockID,
 		Date:         dateStr,
+		NoRollover:   noRollover,
 		Title:        cleanedTitle,
 		Note:         strings.TrimSpace(in.Note),
 		Done:         false,
 		Tags:         tags,
 		ReminderTime: reminderTime,
-		Order:        maxOrder + 1,
+		Order:        s.nextTaskOrderLocked(blockID, dateStr),
 		CreatedAt:    s.now().Format(time.RFC3339),
 	}
 	s.data.Tasks = append(s.data.Tasks, task)
@@ -342,12 +341,21 @@ func (s *Store) UpdateTask(in model.UpdateTaskInput) (model.Task, error) {
 	}
 
 	t := &s.data.Tasks[idx]
+	todayStr := s.now().Format("2006-01-02")
 	if in.BlockID != "" && s.hasBlockLocked(in.BlockID) {
 		t.BlockID = in.BlockID
 	}
+	t.NoRollover = in.NoRollover
 	if in.Date != "" && in.Date != t.Date {
 		t.Date = in.Date
 		t.ReminderFiredAt = ""
+		// If user explicitly reschedules to a past day, keep it there without bouncing back.
+		if in.Date < todayStr {
+			t.NoRollover = true
+		}
+		if t.OriginDate != "" && in.Date <= t.OriginDate {
+			t.OriginDate = ""
+		}
 	}
 	t.Title = cleanedTitle
 	t.Note = strings.TrimSpace(in.Note)
@@ -361,6 +369,7 @@ func (s *Store) UpdateTask(in model.UpdateTaskInput) (model.Task, error) {
 		t.Done = in.Done
 		if in.Done {
 			t.CompletedAt = s.now().Format(time.RFC3339)
+			s.markInspirationTriedLocked(t.InspirationID)
 		} else {
 			t.CompletedAt = ""
 		}
@@ -395,6 +404,7 @@ func (s *Store) ToggleTask(taskID string) (model.Task, error) {
 	t.Done = !t.Done
 	if t.Done {
 		t.CompletedAt = s.now().Format(time.RFC3339)
+		s.markInspirationTriedLocked(t.InspirationID)
 	} else {
 		t.CompletedAt = ""
 	}
@@ -445,7 +455,11 @@ func (s *Store) CarryOverTasks(fromDate, toDate string) (int, error) {
 	for i := range s.data.Tasks {
 		t := &s.data.Tasks[i]
 		if t.Date == fromDate && !t.Done {
+			if t.OriginDate == "" {
+				t.OriginDate = t.Date
+			}
 			t.Date = toDate
+			t.NoRollover = false
 			t.ReminderFiredAt = ""
 			moved++
 		}
@@ -461,6 +475,112 @@ func (s *Store) CarryOverTasks(fromDate, toDate string) (int, error) {
 	}
 	s.emit(snap)
 	return moved, nil
+}
+
+// RolloverOverdueTasks moves all unfinished tasks from any past date (< toDate) into toDate.
+// When respectNoRollover is true (automatic mode), tasks marked NoRollover stay on their original day.
+func (s *Store) RolloverOverdueTasks(toDate string, respectNoRollover bool) (int, error) {
+	if !datePattern.MatchString(toDate) {
+		return 0, errors.New("日期格式需为 YYYY-MM-DD")
+	}
+	s.mu.Lock()
+	moved := 0
+	for i := range s.data.Tasks {
+		t := &s.data.Tasks[i]
+		if t.Done || t.Date >= toDate {
+			continue
+		}
+		if respectNoRollover && t.NoRollover {
+			continue
+		}
+		if t.OriginDate == "" {
+			t.OriginDate = t.Date
+		}
+		t.Date = toDate
+		if !respectNoRollover {
+			t.NoRollover = false
+		}
+		t.ReminderFiredAt = ""
+		moved++
+	}
+	if moved == 0 {
+		s.mu.Unlock()
+		return 0, nil
+	}
+	snap, err := s.commitLocked()
+	s.mu.Unlock()
+	if err != nil {
+		return 0, err
+	}
+	s.emit(snap)
+	return moved, nil
+}
+
+// MoveTaskToToday pulls a single task onto today while remembering its original date.
+func (s *Store) MoveTaskToToday(taskID, todayStr string) (model.Task, error) {
+	if !datePattern.MatchString(todayStr) {
+		return model.Task{}, errors.New("日期格式需为 YYYY-MM-DD")
+	}
+	s.mu.Lock()
+	idx := -1
+	for i := range s.data.Tasks {
+		if s.data.Tasks[i].ID == taskID {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		s.mu.Unlock()
+		return model.Task{}, errors.New("未找到对应任务")
+	}
+	t := &s.data.Tasks[idx]
+	if t.Date != todayStr {
+		if t.OriginDate == "" && t.Date < todayStr {
+			t.OriginDate = t.Date
+		}
+		t.Date = todayStr
+		t.NoRollover = false
+		t.ReminderFiredAt = ""
+	}
+	updated := cloneTask(*t)
+	snap, err := s.commitLocked()
+	s.mu.Unlock()
+	if err != nil {
+		return model.Task{}, err
+	}
+	s.emit(snap)
+	return updated, nil
+}
+
+// ReturnTaskToOrigin moves a rolled-over task back to its OriginDate and marks it NoRollover.
+func (s *Store) ReturnTaskToOrigin(taskID string) (model.Task, error) {
+	s.mu.Lock()
+	idx := -1
+	for i := range s.data.Tasks {
+		if s.data.Tasks[i].ID == taskID {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		s.mu.Unlock()
+		return model.Task{}, errors.New("未找到对应任务")
+	}
+	t := &s.data.Tasks[idx]
+	if t.OriginDate != "" {
+		t.Date = t.OriginDate
+		t.OriginDate = ""
+	}
+	t.NoRollover = true
+	t.ReminderFiredAt = ""
+	updated := cloneTask(*t)
+	snap, err := s.commitLocked()
+	s.mu.Unlock()
+	if err != nil {
+		return model.Task{}, err
+	}
+	s.emit(snap)
+	return updated, nil
 }
 
 // CreateNote appends a new entry to the anytime scratchpad ("随手记"), extracting inline #tags.
@@ -624,13 +744,6 @@ func (s *Store) ConvertNoteToTask(in model.ConvertNoteInput) (model.Task, error)
 	}
 	tags := MergeTags(note.Tags, parsedTags)
 
-	maxOrder := -1
-	for _, t := range s.data.Tasks {
-		if t.BlockID == blockID && t.Date == dateStr && t.Order > maxOrder {
-			maxOrder = t.Order
-		}
-	}
-
 	task := model.Task{
 		ID:           newID("tsk"),
 		BlockID:      blockID,
@@ -640,7 +753,7 @@ func (s *Store) ConvertNoteToTask(in model.ConvertNoteInput) (model.Task, error)
 		Done:         false,
 		Tags:         tags,
 		ReminderTime: reminderTime,
-		Order:        maxOrder + 1,
+		Order:        s.nextTaskOrderLocked(blockID, dateStr),
 		CreatedAt:    s.now().Format(time.RFC3339),
 	}
 	s.data.Tasks = append(s.data.Tasks, task)
@@ -880,6 +993,14 @@ func (s *Store) UpdateSettings(settings model.AppSettings) (model.AppSettings, e
 	case model.ThemeLight, model.ThemeDark, model.ThemeSystem:
 		s.data.Settings.ThemeMode = settings.ThemeMode
 	}
+	switch settings.BlockLayout {
+	case model.LayoutGrid, model.LayoutMasonry, model.LayoutList, model.LayoutBoard:
+		s.data.Settings.BlockLayout = settings.BlockLayout
+	}
+	switch settings.RolloverMode {
+	case model.RolloverAuto, model.RolloverManual:
+		s.data.Settings.RolloverMode = settings.RolloverMode
+	}
 	updated := s.data.Settings
 	snap, err := s.commitLocked()
 	s.mu.Unlock()
@@ -920,6 +1041,9 @@ func (s *Store) rebuildKnownTagsLocked() {
 	}
 	for _, r := range s.data.TagReminders {
 		all = append(all, r.Tag)
+	}
+	for _, i := range s.data.Inspirations {
+		all = append(all, i.Tags...)
 	}
 	s.data.KnownTags = MergeTags(all, nil)
 }
@@ -1068,11 +1192,29 @@ func normalizeWorkspace(w model.WorkspaceSnapshot, now time.Time) model.Workspac
 	if w.TagReminders == nil {
 		w.TagReminders = []model.TagReminder{}
 	}
+	if w.Inspirations == nil {
+		w.Inspirations = []model.Inspiration{}
+	}
+	for i := range w.Inspirations {
+		if w.Inspirations[i].Tags == nil {
+			w.Inspirations[i].Tags = []string{}
+		}
+	}
 	if strings.TrimSpace(w.Settings.QuickShortcut) == "" {
 		w.Settings.QuickShortcut = DefaultQuickShortcut
 	}
 	if w.Settings.ThemeMode == "" {
 		w.Settings.ThemeMode = model.ThemeSystem
+	}
+	switch w.Settings.BlockLayout {
+	case model.LayoutGrid, model.LayoutMasonry, model.LayoutList, model.LayoutBoard:
+	default:
+		w.Settings.BlockLayout = model.LayoutGrid
+	}
+	switch w.Settings.RolloverMode {
+	case model.RolloverAuto, model.RolloverManual:
+	default:
+		w.Settings.RolloverMode = model.RolloverAuto
 	}
 	allTags := slices.Clone(w.KnownTags)
 	for _, t := range w.Tasks {
@@ -1083,6 +1225,9 @@ func normalizeWorkspace(w model.WorkspaceSnapshot, now time.Time) model.Workspac
 	}
 	for _, r := range w.TagReminders {
 		allTags = append(allTags, r.Tag)
+	}
+	for _, i := range w.Inspirations {
+		allTags = append(allTags, i.Tags...)
 	}
 	w.KnownTags = MergeTags(allTags, nil)
 	return w
@@ -1171,9 +1316,12 @@ func seedWorkspace(now time.Time) model.WorkspaceSnapshot {
 				CreatedAt:    nowISO,
 			},
 		},
+		Inspirations: []model.Inspiration{},
 		Settings: model.AppSettings{
 			QuickShortcut: DefaultQuickShortcut,
 			ThemeMode:     model.ThemeSystem,
+			BlockLayout:   model.LayoutGrid,
+			RolloverMode:  model.RolloverAuto,
 		},
 		KnownTags: []string{"工作", "晨间", "日报", "健康", "复盘", "使用提示"},
 	}
@@ -1186,6 +1334,7 @@ func cloneSnapshot(s model.WorkspaceSnapshot) model.WorkspaceSnapshot {
 		Tasks:        make([]model.Task, len(s.Tasks)),
 		Notes:        make([]model.QuickNote, len(s.Notes)),
 		TagReminders: make([]model.TagReminder, len(s.TagReminders)),
+		Inspirations: make([]model.Inspiration, len(s.Inspirations)),
 		Settings:     s.Settings,
 		KnownTags:    slices.Clone(s.KnownTags),
 	}
@@ -1197,6 +1346,9 @@ func cloneSnapshot(s model.WorkspaceSnapshot) model.WorkspaceSnapshot {
 	}
 	for i, r := range s.TagReminders {
 		out.TagReminders[i] = cloneTagReminder(r)
+	}
+	for i, insp := range s.Inspirations {
+		out.Inspirations[i] = cloneInspiration(insp)
 	}
 	return out
 }

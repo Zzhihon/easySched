@@ -12,6 +12,8 @@ const (
 	ColorTeal   ColorKey = "teal"
 	ColorCoral  ColorKey = "coral"
 	ColorStone  ColorKey = "stone"
+	ColorPearl  ColorKey = "pearl"
+	ColorOat    ColorKey = "oat"
 )
 
 // RepeatType defines the schedule cadence for a tag reminder rule.
@@ -33,6 +35,24 @@ const (
 	ThemeDark   ThemeMode = "dark"
 )
 
+// BlockLayout controls how color blocks are arranged on the daily board.
+type BlockLayout string
+
+const (
+	LayoutGrid    BlockLayout = "grid"
+	LayoutMasonry BlockLayout = "masonry"
+	LayoutList    BlockLayout = "list"
+	LayoutBoard   BlockLayout = "board"
+)
+
+// RolloverMode determines whether unfinished tasks automatically roll forward to today.
+type RolloverMode string
+
+const (
+	RolloverAuto   RolloverMode = "auto"
+	RolloverManual RolloverMode = "manual"
+)
+
 // ProjectBlock represents a color-coded project or topic block grouping daily tasks.
 type ProjectBlock struct {
 	ID        string   `json:"id"`
@@ -47,13 +67,16 @@ type ProjectBlock struct {
 type Task struct {
 	ID              string   `json:"id"`
 	BlockID         string   `json:"blockId"`
-	Date            string   `json:"date"` // YYYY-MM-DD
+	Date            string   `json:"date"`                 // YYYY-MM-DD
+	OriginDate      string   `json:"originDate,omitempty"` // original YYYY-MM-DD before auto/manual rollover
+	NoRollover      bool     `json:"noRollover,omitempty"` // keep on its own day; never auto-rollover
 	Title           string   `json:"title"`
 	Note            string   `json:"note,omitempty"`
 	Done            bool     `json:"done"`
 	Tags            []string `json:"tags"`
 	ReminderTime    string   `json:"reminderTime,omitempty"`    // HH:MM on Date
 	ReminderFiredAt string   `json:"reminderFiredAt,omitempty"` // YYYY-MM-DDTHH:MM
+	InspirationID   string   `json:"inspirationId,omitempty"`   // the inspiration this task tries out
 	Order           int      `json:"order"`
 	CreatedAt       string   `json:"createdAt"`
 	CompletedAt     string   `json:"completedAt,omitempty"`
@@ -84,10 +107,72 @@ type TagReminder struct {
 	CreatedAt    string     `json:"createdAt"`
 }
 
+// InspirationKind tells which parser produced an inspiration's link preview.
+type InspirationKind string
+
+const (
+	InspirationGitHub InspirationKind = "github"
+	InspirationX      InspirationKind = "x"
+	InspirationLink   InspirationKind = "link" // any other web page (OpenGraph)
+	InspirationText   InspirationKind = "text" // an idea without a link
+)
+
+// PreviewState is the lifecycle of a link preview fetch.
+type PreviewState string
+
+const (
+	PreviewPending PreviewState = "pending"
+	PreviewReady   PreviewState = "ready"
+	PreviewFailed  PreviewState = "failed"
+)
+
+// LinkPreview is the parsed content card of a link. Its text is stored with the
+// workspace, so a collected post stays readable after the original is deleted.
+type LinkPreview struct {
+	State        PreviewState `json:"state"`
+	SiteName     string       `json:"siteName,omitempty"`
+	Title        string       `json:"title,omitempty"`
+	Description  string       `json:"description,omitempty"`
+	AuthorName   string       `json:"authorName,omitempty"`
+	AuthorHandle string       `json:"authorHandle,omitempty"` // without leading '@'
+	AvatarURL    string       `json:"avatarUrl,omitempty"`    // remote
+	AvatarFile   string       `json:"avatarFile,omitempty"`   // name inside the local media cache
+	ImageURL     string       `json:"imageUrl,omitempty"`     // remote
+	ImageFile    string       `json:"imageFile,omitempty"`    // name inside the local media cache
+	HasVideo     bool         `json:"hasVideo,omitempty"`     // ImageURL is a video poster
+	Language     string       `json:"language,omitempty"`     // GitHub primary language
+	Topics       []string     `json:"topics,omitempty"`       // GitHub topics
+	Stars        int          `json:"stars,omitempty"`
+	Forks        int          `json:"forks,omitempty"`
+	Likes        int          `json:"likes,omitempty"`
+	Replies      int          `json:"replies,omitempty"`
+	PublishedAt  string       `json:"publishedAt,omitempty"` // RFC3339
+	FetchedAt    string       `json:"fetchedAt,omitempty"`   // RFC3339
+	Error        string       `json:"error,omitempty"`
+}
+
+// Inspiration is one entry of the inspiration collection ("灵感集"): an interesting
+// project or idea found online, kept as a link with a content card and a personal note.
+type Inspiration struct {
+	ID        string          `json:"id"`
+	URL       string          `json:"url,omitempty"` // canonical; empty when Kind is "text"
+	Kind      InspirationKind `json:"kind"`
+	Note      string          `json:"note,omitempty"`
+	Tags      []string        `json:"tags"`
+	Pinned    bool            `json:"pinned,omitempty"`
+	Tried     bool            `json:"tried,omitempty"`   // false: 想试试, true: 已试过
+	TriedAt   string          `json:"triedAt,omitempty"` // RFC3339
+	Preview   LinkPreview     `json:"preview"`
+	CreatedAt string          `json:"createdAt"`
+	UpdatedAt string          `json:"updatedAt"`
+}
+
 // AppSettings stores lightweight personal preferences.
 type AppSettings struct {
-	QuickShortcut string    `json:"quickShortcut"`
-	ThemeMode     ThemeMode `json:"themeMode"`
+	QuickShortcut string       `json:"quickShortcut"`
+	ThemeMode     ThemeMode    `json:"themeMode"`
+	BlockLayout   BlockLayout  `json:"blockLayout,omitempty"`
+	RolloverMode  RolloverMode `json:"rolloverMode,omitempty"`
 }
 
 // WorkspaceSnapshot is the complete state persisted to disk and synced to windows.
@@ -97,6 +182,7 @@ type WorkspaceSnapshot struct {
 	Tasks        []Task         `json:"tasks"`
 	Notes        []QuickNote    `json:"notes"`
 	TagReminders []TagReminder  `json:"tagReminders"`
+	Inspirations []Inspiration  `json:"inspirations"`
 	Settings     AppSettings    `json:"settings"`
 	KnownTags    []string       `json:"knownTags"`
 }
@@ -136,6 +222,7 @@ type CreateTaskInput struct {
 	Note         string   `json:"note,omitempty"`
 	Tags         []string `json:"tags,omitempty"`
 	ReminderTime string   `json:"reminderTime,omitempty"` // HH:MM
+	NoRollover   bool     `json:"noRollover,omitempty"`
 }
 
 // UpdateTaskInput holds parameters for editing an existing task.
@@ -148,6 +235,7 @@ type UpdateTaskInput struct {
 	Done         bool     `json:"done"`
 	Tags         []string `json:"tags"`
 	ReminderTime string   `json:"reminderTime,omitempty"`
+	NoRollover   bool     `json:"noRollover,omitempty"`
 }
 
 // CreateNoteInput holds parameters for adding a quick note.
@@ -173,6 +261,35 @@ type ConvertNoteInput struct {
 	DeleteNote   bool   `json:"deleteNote"`
 }
 
+// CreateInspirationInput collects an inspiration from free text: the first http(s)
+// link becomes the entry's URL and the rest its note (inline #tags are extracted).
+type CreateInspirationInput struct {
+	Text string   `json:"text"`
+	Tags []string `json:"tags,omitempty"`
+}
+
+// CreateInspirationResult reports whether the link was new or already collected.
+type CreateInspirationResult struct {
+	Inspiration Inspiration `json:"inspiration"`
+	Duplicate   bool        `json:"duplicate"`
+}
+
+// ConvertInspirationInput plans a task to try an inspiration out.
+type ConvertInspirationInput struct {
+	InspirationID string `json:"inspirationId"`
+	BlockID       string `json:"blockId"`
+	Date          string `json:"date"` // YYYY-MM-DD
+}
+
+// UpdateInspirationInput edits the personal part of an inspiration.
+type UpdateInspirationInput struct {
+	ID     string   `json:"id"`
+	Note   string   `json:"note"`
+	Tags   []string `json:"tags"`
+	Pinned bool     `json:"pinned"`
+	Tried  bool     `json:"tried"`
+}
+
 // UpsertTagReminderInput creates or updates a tag reminder rule.
 type UpsertTagReminderInput struct {
 	ID           string     `json:"id,omitempty"`
@@ -191,6 +308,16 @@ type FocusTarget struct {
 	Date   string `json:"date,omitempty"`
 	Tag    string `json:"tag,omitempty"`
 	TaskID string `json:"taskId,omitempty"`
+}
+
+// UpdateStatus reports the app version and self-update state shown in settings.
+type UpdateStatus struct {
+	CurrentVersion string `json:"currentVersion"`
+	// CanUpdate is false for development builds and installs the app cannot write to.
+	CanUpdate        bool   `json:"canUpdate"`
+	AutomaticChecks  bool   `json:"automaticChecks"`
+	AvailableVersion string `json:"availableVersion,omitempty"`
+	LastCheck        string `json:"lastCheck,omitempty"` // RFC3339, empty before the first check
 }
 
 // SystemStatus reports runtime capabilities shown in settings.

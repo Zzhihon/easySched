@@ -56,7 +56,7 @@ export function BlockModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-2xl border p-5 animate-fade-slide"
+        className="w-full max-w-[472px] rounded-2xl border p-5 animate-fade-slide"
         style={{
           background: "var(--bg-surface)",
           borderColor: "var(--border-hairline)",
@@ -81,27 +81,27 @@ export function BlockModal({
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
           {/* Live pastel card preview */}
           <div
-            className="rounded-xl border overflow-hidden"
+            className="rounded-xl border px-3.5 py-3 flex items-center gap-2.5"
             style={{
               background: isDark ? preview.cardBgDark : preview.cardBgLight,
               borderColor: isDark ? preview.borderDark : preview.borderLight,
             }}
           >
-            <div className="h-1.5 w-full" style={{ background: preview.accent }} />
-            <div className="px-3.5 py-2.5 flex items-center gap-2">
-              <span
-                className="w-3 h-3 rounded-full"
-                style={{ background: preview.accent }}
-              />
-              <span
-                className="text-sm font-semibold"
-                style={{
-                  color: isDark ? preview.headerInkDark : preview.headerInkLight,
-                }}
-              >
-                {name.trim() || "例如：Q4 产品发布 / 个人读书"}
-              </span>
-            </div>
+            <span
+              className="w-2.5 h-2.5 rounded-full shrink-0"
+              style={{
+                background: preview.accent,
+                boxShadow: `0 0 0 3px ${isDark ? preview.accentSoftDark : preview.accentSoftLight}`,
+              }}
+            />
+            <span
+              className="text-sm font-semibold"
+              style={{
+                color: isDark ? preview.headerInkDark : preview.headerInkLight,
+              }}
+            >
+              {name.trim() || "例如：Q4 产品发布 / 个人读书"}
+            </span>
           </div>
 
           <div>
@@ -134,7 +134,7 @@ export function BlockModal({
             >
               分区色块
             </label>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-5 gap-1.5">
               {BLOCK_PALETTES.map((p) => {
                 const selected = p.key === color;
                 return (
@@ -142,23 +142,20 @@ export function BlockModal({
                     key={p.key}
                     type="button"
                     onClick={() => setColor(p.key)}
-                    className="flex items-center gap-2 px-2.5 py-2 rounded-xl border text-xs font-medium transition-all"
+                    className="flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl border text-[11.5px] font-medium transition-all"
                     style={{
-                      background: selected
-                        ? isDark
-                          ? p.cardBgDark
-                          : p.cardBgLight
-                        : "var(--bg-canvas)",
-                      borderColor: selected ? p.accent : "var(--border-hairline)",
-                      color: selected
-                        ? isDark
-                          ? p.headerInkDark
-                          : p.headerInkLight
-                        : "var(--text-secondary)",
+                      background: isDark ? p.cardBgDark : p.cardBgLight,
+                      borderColor: selected
+                        ? p.accent
+                        : isDark
+                          ? p.borderDark
+                          : p.borderLight,
+                      color: isDark ? p.headerInkDark : p.headerInkLight,
+                      boxShadow: selected ? `0 0 0 1px ${p.accent}` : "none",
                     }}
                   >
                     <span
-                      className="w-3 h-3 rounded-full shrink-0"
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
                       style={{ background: p.accent }}
                     />
                     <span className="truncate">{p.label}</span>

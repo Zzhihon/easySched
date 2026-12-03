@@ -1,8 +1,20 @@
 import { useState } from "react";
-import { MoreHorizontal, Plus, Trash2, Pencil, ArrowLeft, ArrowRight } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronDown,
+  ChevronRight,
+  GripVertical,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import type { ProjectBlock, Task, UpdateTaskInput } from "../mygo";
 import { BLOCK_PALETTES, getPalette, type PaletteKey } from "../lib/colors";
 import { TaskItem } from "./TaskItem";
+
+export type LayoutMode = "grid" | "masonry" | "list" | "board";
 
 interface ColorBlockCardProps {
   block: ProjectBlock;
@@ -12,6 +24,9 @@ interface ColorBlockCardProps {
   allBlocks: ProjectBlock[];
   knownTags: string[];
   isDark: boolean;
+  layoutMode: LayoutMode;
+  collapsed: boolean;
+  isDragOver: boolean;
   hideCompleted: boolean;
   activeTagFilter: string | null;
   highlightedTaskId: string | null;
@@ -19,10 +34,17 @@ interface ColorBlockCardProps {
   onToggleTask: (taskId: string) => void;
   onUpdateTask: (input: UpdateTaskInput) => Promise<void>;
   onDeleteTask: (taskId: string) => void;
+  onMoveTaskToToday: (taskId: string) => void;
+  onReturnTaskToOrigin: (taskId: string) => Promise<void>;
   onQuickRecolor: (block: ProjectBlock, color: PaletteKey) => Promise<void>;
   onEditBlock: (block: ProjectBlock) => void;
   onMoveBlock: (blockId: string, direction: -1 | 1) => void;
   onDeleteBlock: (block: ProjectBlock) => void;
+  onToggleCollapse: (blockId: string) => void;
+  onDragStartBlock: (blockId: string) => void;
+  onDragOverBlock: (blockId: string) => void;
+  onDropOnBlock: (targetBlockId: string) => void;
+  onDragEndBlock: () => void;
   onClickTag: (tag: string) => void;
 }
 
@@ -34,6 +56,9 @@ export function ColorBlockCard({
   allBlocks,
   knownTags,
   isDark,
+  layoutMode,
+  collapsed,
+  isDragOver,
   hideCompleted,
   activeTagFilter,
   highlightedTaskId,
@@ -41,16 +66,24 @@ export function ColorBlockCard({
   onToggleTask,
   onUpdateTask,
   onDeleteTask,
+  onMoveTaskToToday,
+  onReturnTaskToOrigin,
   onQuickRecolor,
   onEditBlock,
   onMoveBlock,
   onDeleteBlock,
+  onToggleCollapse,
+  onDragStartBlock,
+  onDragOverBlock,
+  onDropOnBlock,
+  onDragEndBlock,
   onClickTag,
 }: ColorBlockCardProps) {
   const [draft, setDraft] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [showColorMenu, setShowColorMenu] = useState(false);
   const [showActions, setShowActions] = useState(false);
+  const [dragging, setDragging] = useState(false);
 
   const palette = getPalette(block.color);
 
@@ -78,52 +111,90 @@ export function ColorBlockCard({
     }
   };
 
+  const isBoard = layoutMode === "board";
+
   return (
     <section
-      className="relative flex flex-col rounded-2xl border transition-shadow"
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        onDragOverBlock(block.id);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        onDropOnBlock(block.id);
+      }}
+      className={`group/card relative flex flex-col rounded-2xl border transition-all ${
+        isBoard ? "w-[292px] shrink-0" : "w-full"
+      } ${collapsed ? "self-start" : ""} ${dragging ? "opacity-55 scale-[0.99]" : ""}`}
       style={{
         background: isDark ? palette.cardBgDark : palette.cardBgLight,
-        borderColor: isDark ? palette.borderDark : palette.borderLight,
-        boxShadow: "var(--shadow-card)",
+        borderColor: isDragOver
+          ? palette.accent
+          : isDark
+            ? palette.borderDark
+            : palette.borderLight,
+        boxShadow: isDragOver
+          ? `0 0 0 2px ${palette.accent}55, var(--shadow-card)`
+          : "var(--shadow-card)",
       }}
     >
-      {/* Crisp top color accent bar */}
+      {/* Block Header (draggable for reordering) */}
       <div
-        className="h-1.5 w-full rounded-t-2xl"
-        style={{ background: palette.accent, opacity: isDark ? 0.85 : 0.9 }}
-      />
-
-      {/* Block Header */}
-      <div className="px-4 pt-3 pb-2 flex items-center justify-between gap-2">
-        <div className="relative flex items-center gap-2 min-w-0">
-          <button
-            type="button"
-            onClick={() => {
-              setShowColorMenu((v) => !v);
-              setShowActions(false);
-            }}
-            className="w-3.5 h-3.5 rounded-full shrink-0 ring-2 ring-offset-1 transition-transform hover:scale-110"
-            style={{
-              background: palette.accent,
-              boxShadow: `0 0 0 2px ${isDark ? palette.cardBgDark : palette.cardBgLight}`,
-            }}
-            title="点击快速更换色块颜色"
+        draggable
+        onDragStart={(e) => {
+          setDragging(true);
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", block.id);
+          onDragStartBlock(block.id);
+        }}
+        onDragEnd={() => {
+          setDragging(false);
+          onDragEndBlock();
+        }}
+        className={`pl-[18px] pr-3.5 ${collapsed ? "py-3" : "pt-3.5 pb-2"} flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing`}
+      >
+        {/* Dot sits in an 18px slot so it lines up with the task checkboxes below; the grip lives in the left gutter */}
+        <div className="relative flex items-center gap-2.5 min-w-0">
+          <GripVertical
+            className="absolute -left-4 top-1/2 -translate-y-1/2 w-3.5 h-3.5 opacity-0 group-hover/card:opacity-45 transition-opacity"
+            style={{ color: "var(--text-muted)" }}
           />
 
+          <span className="w-[18px] shrink-0 flex justify-center">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowColorMenu((v) => !v);
+                setShowActions(false);
+              }}
+              className="w-2.5 h-2.5 rounded-full shrink-0 transition-transform hover:scale-125 cursor-pointer"
+              style={{
+                background: palette.accent,
+                boxShadow: `0 0 0 3px ${isDark ? palette.accentSoftDark : palette.accentSoftLight}`,
+              }}
+              title="点击快速更换色块颜色"
+            />
+          </span>
+
           <h2
-            onDoubleClick={() => onEditBlock(block)}
-            className="text-[14.5px] font-semibold truncate cursor-default"
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              onEditBlock(block);
+            }}
+            className="text-[14px] font-semibold truncate"
             style={{
               color: isDark ? palette.headerInkDark : palette.headerInkLight,
             }}
-            title={block.name}
+            title={`${block.name}（拖动标题栏可调整排列顺序）`}
           >
             {block.name}
           </h2>
 
           {tasks.length > 0 && (
             <span
-              className="shrink-0 text-[11px] font-medium px-1.5 py-0.5 rounded-full"
+              className="shrink-0 text-[11px] font-medium px-1.5 py-0.5 rounded-full tabular-nums"
               style={{
                 background: isDark
                   ? palette.accentSoftDark
@@ -135,10 +206,11 @@ export function ColorBlockCard({
             </span>
           )}
 
-          {/* Instant 8-color swatch popover */}
+          {/* Instant 10-color soft swatch popover (5x2) */}
           {showColorMenu && (
             <div
-              className="absolute left-0 top-7 z-30 p-2 rounded-xl border flex items-center gap-1.5 animate-fade-slide"
+              onClick={(e) => e.stopPropagation()}
+              className="absolute left-0 top-7 z-30 p-2.5 rounded-xl border grid grid-cols-5 gap-2 animate-fade-slide w-[176px] cursor-default"
               style={{
                 background: "var(--bg-surface)",
                 borderColor: "var(--border-hairline)",
@@ -153,24 +225,51 @@ export function ColorBlockCard({
                     setShowColorMenu(false);
                     void onQuickRecolor(block, p.key);
                   }}
-                  className="w-5 h-5 rounded-full transition-transform hover:scale-115 flex items-center justify-center"
+                  className="w-6 h-6 rounded-full transition-transform hover:scale-110 flex items-center justify-center border"
                   style={{
-                    background: p.accent,
-                    outline:
+                    background: isDark ? p.cardBgDark : p.swatchBgLight,
+                    borderColor:
                       p.key === block.color
-                        ? `2px solid ${p.accent}`
+                        ? p.accent
+                        : "var(--border-hairline)",
+                    boxShadow:
+                      p.key === block.color
+                        ? `0 0 0 1.5px ${p.accent}`
                         : "none",
-                    outlineOffset: "2px",
                   }}
                   title={p.label}
-                />
+                >
+                  <span
+                    className="w-2.5 h-2.5 rounded-full"
+                    style={{ background: p.accent }}
+                  />
+                </button>
               ))}
             </div>
           )}
         </div>
 
-        {/* Block actions menu */}
-        <div className="relative">
+        {/* Collapse toggle + Block actions menu */}
+        <div
+          className="relative flex items-center gap-0.5"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={() => onToggleCollapse(block.id)}
+            className={`p-1 rounded-lg transition-all hover:bg-black/5 dark:hover:bg-white/10 ${
+              collapsed ? "opacity-75" : "opacity-0 group-hover/card:opacity-75"
+            }`}
+            style={{ color: "var(--text-muted)" }}
+            title={collapsed ? "展开色块" : "收起色块"}
+          >
+            {collapsed ? (
+              <ChevronRight className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -186,7 +285,7 @@ export function ColorBlockCard({
 
           {showActions && (
             <div
-              className="absolute right-0 top-7 z-30 w-36 py-1 rounded-xl border text-xs animate-fade-slide"
+              className="absolute right-0 top-7 z-30 w-36 py-1 rounded-xl border text-xs animate-fade-slide cursor-default"
               style={{
                 background: "var(--bg-surface)",
                 borderColor: "var(--border-hairline)",
@@ -257,86 +356,96 @@ export function ColorBlockCard({
         </div>
       </div>
 
-      {/* Tasks List */}
-      <div className="px-2.5 flex-1 space-y-0.5 min-h-[36px]">
-        {visibleTasks.length === 0 ? (
+      {/* Tasks List & Inline Quick Add (hidden when collapsed) */}
+      {!collapsed && (
+        <>
           <div
-            className="px-2 py-2.5 text-xs"
-            style={{ color: "var(--text-muted)" }}
+            className={`px-2.5 flex-1 space-y-0.5 min-h-[36px] ${
+              isBoard ? "max-h-[calc(100vh-256px)] overflow-y-auto" : ""
+            }`}
           >
-            {activeTagFilter
-              ? `该分区下暂无 #${activeTagFilter} 任务`
-              : tasks.length > 0 && hideCompleted
-                ? "今日该分区任务已全部完成"
-                : "暂无安排，在下方回车即可快速记录"}
+            {visibleTasks.length === 0 ? (
+              <div
+                className="px-2 py-2.5 text-xs"
+                style={{ color: "var(--text-muted)" }}
+              >
+                {activeTagFilter
+                  ? `该分区下暂无 #${activeTagFilter} 任务`
+                  : tasks.length > 0 && hideCompleted
+                    ? "该分区任务已全部完成"
+                    : "暂无安排，在下方回车即可快速记录"}
+              </div>
+            ) : (
+              visibleTasks.map((task) => (
+                <TaskItem
+                  key={task.id}
+                  task={task}
+                  palette={palette}
+                  isDark={isDark}
+                  allBlocks={allBlocks}
+                  knownTags={knownTags}
+                  highlighted={highlightedTaskId === task.id}
+                  onToggle={onToggleTask}
+                  onUpdate={onUpdateTask}
+                  onDelete={onDeleteTask}
+                  onMoveToToday={onMoveTaskToToday}
+                  onReturnToOrigin={onReturnTaskToOrigin}
+                  onClickTag={onClickTag}
+                />
+              ))
+            )}
           </div>
-        ) : (
-          visibleTasks.map((task) => (
-            <TaskItem
-              key={task.id}
-              task={task}
-              palette={palette}
-              isDark={isDark}
-              allBlocks={allBlocks}
-              knownTags={knownTags}
-              highlighted={highlightedTaskId === task.id}
-              onToggle={onToggleTask}
-              onUpdate={onUpdateTask}
-              onDelete={onDeleteTask}
-              onClickTag={onClickTag}
-            />
-          ))
-        )}
-      </div>
 
-      {/* Inline Quick Add Bar */}
-      <div className="px-3 pb-3 pt-2 mt-1">
-        <div
-          className="flex items-center gap-2 rounded-xl px-2.5 py-1.5 border transition-colors focus-within:border-[var(--border-strong)]"
-          style={{
-            background: isDark
-              ? "rgba(0, 0, 0, 0.22)"
-              : "rgba(255, 255, 255, 0.72)",
-            borderColor: isDark
-              ? "rgba(255, 255, 255, 0.07)"
-              : "rgba(28, 25, 23, 0.07)",
-          }}
-        >
-          <Plus
-            className="w-3.5 h-3.5 shrink-0"
-            style={{ color: palette.accent }}
-          />
-          <input
-            type="text"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                void handleQuickAdd();
-              }
-            }}
-            placeholder={
-              activeTagFilter
-                ? `添加 #${activeTagFilter} 任务，回车确认…`
-                : "添加任务… 支持 #标签，回车确认"
-            }
-            className="w-full text-[12.5px] bg-transparent outline-none placeholder:text-[var(--text-muted)]"
-            style={{ color: "var(--text-primary)" }}
-          />
-          {draft.trim() && (
-            <button
-              type="button"
-              onClick={() => void handleQuickAdd()}
-              disabled={submitting}
-              className="shrink-0 px-2 py-0.5 rounded-md text-[11px] font-medium text-white transition-opacity hover:opacity-90"
-              style={{ background: palette.accent }}
+          {/* Inline Quick Add Bar */}
+          <div className="px-2.5 pb-3 pt-2 mt-1">
+            <div
+              className="flex items-center gap-2 rounded-xl px-2.5 py-1.5 border transition-colors focus-within:border-[var(--border-strong)]"
+              style={{
+                background: isDark
+                  ? "rgba(0, 0, 0, 0.22)"
+                  : "rgba(255, 255, 255, 0.72)",
+                borderColor: isDark
+                  ? "rgba(255, 255, 255, 0.07)"
+                  : "rgba(28, 25, 23, 0.07)",
+              }}
             >
-              添加
-            </button>
-          )}
-        </div>
-      </div>
+              <Plus
+                className="w-3.5 h-3.5 shrink-0"
+                style={{ color: palette.accent }}
+              />
+              <input
+                type="text"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void handleQuickAdd();
+                  }
+                }}
+                placeholder={
+                  activeTagFilter
+                    ? `添加 #${activeTagFilter} 任务，回车确认…`
+                    : "添加任务… 支持 #标签，回车确认"
+                }
+                className="w-full text-[12.5px] bg-transparent outline-none placeholder:text-[var(--text-muted)]"
+                style={{ color: "var(--text-primary)" }}
+              />
+              {draft.trim() && (
+                <button
+                  type="button"
+                  onClick={() => void handleQuickAdd()}
+                  disabled={submitting}
+                  className="shrink-0 px-2 py-0.5 rounded-md text-[11px] font-medium text-white transition-opacity hover:opacity-90"
+                  style={{ background: palette.accent }}
+                >
+                  添加
+                </button>
+              )}
+            </div>
+          </div>
+        </>
+      )}
     </section>
   );
 }

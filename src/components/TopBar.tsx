@@ -1,25 +1,26 @@
-import { useRef } from "react";
 import {
   Bell,
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
+  Lightbulb,
+  ListTodo,
+  Monitor,
   Moon,
   Plus,
   Sparkles,
   Sun,
-  Monitor,
 } from "lucide-react";
-import {
-  formatDateHeader,
-  formatShortcutDisplay,
-  shiftDateKey,
-  todayKey,
-} from "../lib/dates";
+import { formatShortcutDisplay } from "../lib/dates";
+
+type MainView = "tasks" | "inspirations";
+
+const VIEW_TABS: { key: MainView; label: string; Icon: typeof ListTodo }[] = [
+  { key: "tasks", label: "任务", Icon: ListTodo },
+  { key: "inspirations", label: "灵感集", Icon: Lightbulb },
+];
 
 interface TopBarProps {
-  selectedDate: string;
-  onSelectDate: (date: string) => void;
+  view: MainView;
+  onChangeView: (view: MainView) => void;
+  inspirationCount: number;
   activeReminderCount: number;
   quickShortcut: string;
   themeMode: string;
@@ -30,8 +31,9 @@ interface TopBarProps {
 }
 
 export function TopBar({
-  selectedDate,
-  onSelectDate,
+  view,
+  onChangeView,
+  inspirationCount,
   activeReminderCount,
   quickShortcut,
   themeMode,
@@ -40,10 +42,6 @@ export function TopBar({
   onOpenReminders,
   onSummonQuickPanel,
 }: TopBarProps) {
-  const dateInputRef = useRef<HTMLInputElement | null>(null);
-  const { main, weekday, relative } = formatDateHeader(selectedDate);
-  const isToday = selectedDate === todayKey();
-
   const ThemeIcon =
     themeMode === "dark" ? Moon : themeMode === "light" ? Sun : Monitor;
   const themeTitle =
@@ -55,101 +53,50 @@ export function TopBar({
 
   return (
     <header
-      className="titlebar-drag shrink-0 h-12 flex items-center justify-between border-b"
+      className="titlebar-drag relative z-30 shrink-0 h-12 flex items-center justify-between border-b"
       style={{
         borderColor: "var(--border-hairline)",
         background: "var(--bg-canvas)",
       }}
     >
-      {/* Left: Date navigation */}
-      <div className="titlebar-nodrag flex items-center gap-1.5">
-        <div className="flex items-center rounded-lg border px-0.5 py-0.5"
+      {/* Left: section switcher. The date lives in the task board's week strip. */}
+      <div className="titlebar-nodrag flex items-center gap-2">
+        <div
+          className="inline-flex items-center p-0.5 rounded-xl border"
           style={{
+            background: "var(--bg-subtle)",
             borderColor: "var(--border-hairline)",
-            background: "var(--bg-surface)",
           }}
+          role="tablist"
+          aria-label="板块"
         >
-          <button
-            type="button"
-            onClick={() => onSelectDate(shiftDateKey(selectedDate, -1))}
-            className="p-1 rounded-md transition-colors hover:bg-[var(--bg-hover)]"
-            style={{ color: "var(--text-secondary)" }}
-            title="前一天"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              const el = dateInputRef.current;
-              if (!el) return;
-              if (typeof el.showPicker === "function") {
-                el.showPicker();
-              } else {
-                el.focus();
-                el.click();
-              }
-            }}
-            className="relative flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[13px] font-medium transition-colors hover:bg-[var(--bg-hover)]"
-            style={{ color: "var(--text-primary)" }}
-            title="点击选择任意日期"
-          >
-            <Calendar className="w-3.5 h-3.5 opacity-60" />
-            <span>{main}</span>
-            <span className="text-xs font-normal" style={{ color: "var(--text-muted)" }}>
-              {weekday}
-            </span>
-            {relative && (
-              <span
-                className="ml-0.5 px-1.5 py-0.5 rounded-full text-[11px] font-medium"
+          {VIEW_TABS.map(({ key, label, Icon }) => {
+            const active = view === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => onChangeView(key)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-all"
                 style={{
-                  background: isToday
-                    ? "rgba(59, 130, 246, 0.14)"
-                    : "var(--bg-subtle)",
-                  color: isToday ? "var(--accent-ink)" : "var(--text-secondary)",
+                  background: active ? "var(--bg-surface)" : "transparent",
+                  color: active ? "var(--text-primary)" : "var(--text-muted)",
+                  boxShadow: active ? "var(--shadow-card)" : "none",
                 }}
               >
-                {relative}
-              </span>
-            )}
-            <input
-              ref={dateInputRef}
-              type="date"
-              value={selectedDate}
-              onChange={(e) => {
-                if (e.target.value) onSelectDate(e.target.value);
-              }}
-              className="sr-only"
-              tabIndex={-1}
-            />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSelectDate(shiftDateKey(selectedDate, 1))}
-            className="p-1 rounded-md transition-colors hover:bg-[var(--bg-hover)]"
-            style={{ color: "var(--text-secondary)" }}
-            title="后一天"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
+                <Icon className="w-3.5 h-3.5" />
+                <span>{label}</span>
+                {key === "inspirations" && inspirationCount > 0 && (
+                  <span className="tabular-nums opacity-60">
+                    {inspirationCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
-
-        {!isToday && (
-          <button
-            type="button"
-            onClick={() => onSelectDate(todayKey())}
-            className="px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors hover:bg-[var(--bg-hover)]"
-            style={{
-              borderColor: "var(--border-hairline)",
-              background: "var(--bg-surface)",
-              color: "var(--accent-ink)",
-            }}
-          >
-            回到今天
-          </button>
-        )}
       </div>
 
       {/* Right: Core lightweight actions */}
@@ -181,6 +128,7 @@ export function TopBar({
         <button
           type="button"
           onClick={onOpenNewBlock}
+          hidden={view !== "tasks"}
           className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-opacity hover:opacity-90"
           style={{
             background: "var(--text-primary)",
@@ -208,7 +156,7 @@ export function TopBar({
             <span
               className="inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full text-[10px] font-semibold"
               style={{
-                background: "rgba(59, 130, 246, 0.16)",
+                background: "rgba(86, 119, 163, 0.14)",
                 color: "var(--accent-ink)",
               }}
             >

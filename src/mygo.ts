@@ -7,9 +7,19 @@ import { bind, event } from "mygo-runtime";
 export interface AppSettings {
   quickShortcut: string;
   themeMode: ThemeMode;
+  blockLayout?: BlockLayout;
+  rolloverMode?: RolloverMode;
 }
 
+export type BlockLayout = string;
+
 export type ColorKey = string;
+
+export interface ConvertInspirationInput {
+  inspirationId: string;
+  blockId: string;
+  date: string;
+}
 
 export interface ConvertNoteInput {
   noteId: string;
@@ -24,6 +34,16 @@ export interface CreateBlockInput {
   color: ColorKey;
 }
 
+export interface CreateInspirationInput {
+  text: string;
+  tags?: string[];
+}
+
+export interface CreateInspirationResult {
+  inspiration: Inspiration;
+  duplicate: boolean;
+}
+
 export interface CreateNoteInput {
   content: string;
   tags?: string[];
@@ -36,6 +56,7 @@ export interface CreateTaskInput {
   note?: string;
   tags?: string[];
   reminderTime?: string;
+  noRollover?: boolean;
 }
 
 export interface FocusTarget {
@@ -43,6 +64,47 @@ export interface FocusTarget {
   tag?: string;
   taskId?: string;
 }
+
+export interface Inspiration {
+  id: string;
+  url?: string;
+  kind: InspirationKind;
+  note?: string;
+  tags: string[];
+  pinned?: boolean;
+  tried?: boolean;
+  triedAt?: string;
+  preview: LinkPreview;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type InspirationKind = string;
+
+export interface LinkPreview {
+  state: PreviewState;
+  siteName?: string;
+  title?: string;
+  description?: string;
+  authorName?: string;
+  authorHandle?: string;
+  avatarUrl?: string;
+  avatarFile?: string;
+  imageUrl?: string;
+  imageFile?: string;
+  hasVideo?: boolean;
+  language?: string;
+  topics?: string[];
+  stars?: number;
+  forks?: number;
+  likes?: number;
+  replies?: number;
+  publishedAt?: string;
+  fetchedAt?: string;
+  error?: string;
+}
+
+export type PreviewState = string;
 
 export interface ProjectBlock {
   id: string;
@@ -77,6 +139,8 @@ export interface ReminderNotification {
 
 export type RepeatType = string;
 
+export type RolloverMode = string;
+
 export interface SystemStatus {
   dataPath: string;
   notificationsSupported: boolean;
@@ -103,12 +167,15 @@ export interface Task {
   id: string;
   blockId: string;
   date: string;
+  originDate?: string;
+  noRollover?: boolean;
   title: string;
   note?: string;
   done: boolean;
   tags: string[];
   reminderTime?: string;
   reminderFiredAt?: string;
+  inspirationId?: string;
   order: number;
   createdAt: string;
   completedAt?: string;
@@ -122,11 +189,27 @@ export interface UpdateBlockInput {
   color: ColorKey;
 }
 
+export interface UpdateInspirationInput {
+  id: string;
+  note: string;
+  tags: string[];
+  pinned: boolean;
+  tried: boolean;
+}
+
 export interface UpdateNoteInput {
   id: string;
   content: string;
   tags: string[];
   pinned: boolean;
+}
+
+export interface UpdateStatus {
+  currentVersion: string;
+  canUpdate: boolean;
+  automaticChecks: boolean;
+  availableVersion?: string;
+  lastCheck?: string;
 }
 
 export interface UpdateTaskInput {
@@ -138,6 +221,7 @@ export interface UpdateTaskInput {
   done: boolean;
   tags: string[];
   reminderTime?: string;
+  noRollover?: boolean;
 }
 
 export interface UpsertTagReminderInput {
@@ -158,6 +242,7 @@ export interface WorkspaceSnapshot {
   tasks: Task[];
   notes: QuickNote[];
   tagReminders: TagReminder[];
+  inspirations: Inspiration[];
   settings: AppSettings;
   knownTags: string[];
 }
@@ -170,16 +255,36 @@ export const AppService = {
   addTag: bind<[string], string>("AppService.AddTag", (tag: string) => [tag]),
   /** CarryOverTasks moves unfinished tasks from fromDate to toDate. */
   carryOverTasks: bind<[string, string], number>("AppService.CarryOverTasks", (fromDate: string, toDate: string) => [fromDate, toDate]),
+  /** CheckForUpdates opens the update window and checks GitHub Releases for a newer signed version. */
+  checkForUpdates: bind<[], void>("AppService.CheckForUpdates", () => []),
+  /**
+   * ClipboardLink returns the link on the clipboard when the clipboard holds
+   * nothing but one http(s) link that is not collected yet, and "" otherwise.
+   * The quick panel offers to collect it.
+   */
+  clipboardLink: bind<[], string>("AppService.ClipboardLink", () => []),
+  /**
+   * ConvertInspirationToTask adds a task to try an inspiration out; completing the
+   * task marks the inspiration as tried.
+   */
+  convertInspirationToTask: bind<[ConvertInspirationInput], Task>("AppService.ConvertInspirationToTask", (in_: ConvertInspirationInput) => [in_]),
   /** ConvertNoteToTask turns a quick note into a daily task inside a color block. */
   convertNoteToTask: bind<[ConvertNoteInput], Task>("AppService.ConvertNoteToTask", (in_: ConvertNoteInput) => [in_]),
   /** CreateBlock creates a new color-coded project/topic block. */
   createBlock: bind<[CreateBlockInput], ProjectBlock>("AppService.CreateBlock", (in_: CreateBlockInput) => [in_]),
+  /**
+   * CreateInspiration collects a link (with an optional note and #tags) or a plain
+   * idea into the inspiration collection, then fetches its content card in the background.
+   */
+  createInspiration: bind<[CreateInspirationInput], CreateInspirationResult>("AppService.CreateInspiration", (in_: CreateInspirationInput) => [in_]),
   /** CreateNote adds a quick capture entry to the scratchpad ("随手记"). */
   createNote: bind<[CreateNoteInput], QuickNote>("AppService.CreateNote", (in_: CreateNoteInput) => [in_]),
   /** CreateTask creates a daily task inside a color block. */
   createTask: bind<[CreateTaskInput], Task>("AppService.CreateTask", (in_: CreateTaskInput) => [in_]),
   /** DeleteBlock removes a color block and optionally moves its tasks to another block. */
   deleteBlock: bind<[string, string], void>("AppService.DeleteBlock", (blockID: string, moveTasksToBlockID: string) => [blockID, moveTasksToBlockID]),
+  /** DeleteInspiration removes an inspiration and its cached images. */
+  deleteInspiration: bind<[string], void>("AppService.DeleteInspiration", (id: string) => [id]),
   /** DeleteNote deletes a quick note. */
   deleteNote: bind<[string], void>("AppService.DeleteNote", (noteID: string) => [noteID]),
   /** DeleteTagReminder removes a tag reminder rule. */
@@ -190,16 +295,30 @@ export const AppService = {
   exportBackup: bind<[], string>("AppService.ExportBackup", () => []),
   /** GetSystemStatus returns runtime info (data path, notification & shortcut status). */
   getSystemStatus: bind<[], SystemStatus>("AppService.GetSystemStatus", () => []),
+  /** GetUpdateStatus returns the running version and the self-update preferences. */
+  getUpdateStatus: bind<[], UpdateStatus>("AppService.GetUpdateStatus", () => []),
   /** GetWorkspace returns the complete current workspace snapshot. */
   getWorkspace: bind<[], WorkspaceSnapshot>("AppService.GetWorkspace", () => []),
   /** HideQuickPanel hides the floating quick-capture panel. */
   hideQuickPanel: bind<[], void>("AppService.HideQuickPanel", () => []),
+  /** MoveTaskToToday moves a single task to today while preserving its origin date. */
+  moveTaskToToday: bind<[string], Task>("AppService.MoveTaskToToday", (taskID: string) => [taskID]),
+  /** OpenExternalLink opens a collected http(s) link in the default browser. */
+  openExternalLink: bind<[string], void>("AppService.OpenExternalLink", (rawURL: string) => [rawURL]),
   /** OpenMainWindow brings the main workspace window to front. */
   openMainWindow: bind<[], void>("AppService.OpenMainWindow", () => []),
+  /** RefreshInspiration fetches an inspiration's content card again (latest stars, or a retry). */
+  refreshInspiration: bind<[string], Inspiration>("AppService.RefreshInspiration", (id: string) => [id]),
   /** ReorderBlocks updates project block order. */
   reorderBlocks: bind<[string[]], void>("AppService.ReorderBlocks", (orderedIDs: string[]) => [orderedIDs]),
+  /** ReturnTaskToOrigin returns a rolled-over task back to its original day and marks it NoRollover. */
+  returnTaskToOrigin: bind<[string], Task>("AppService.ReturnTaskToOrigin", (taskID: string) => [taskID]),
   /** RevealDataFile opens the local data.json file in Finder / Explorer. */
   revealDataFile: bind<[], void>("AppService.RevealDataFile", () => []),
+  /** RolloverAllOverdue moves all unfinished tasks from any earlier date into toDate. */
+  rolloverAllOverdue: bind<[string], number>("AppService.RolloverAllOverdue", (toDate: string) => [toDate]),
+  /** SetAutomaticUpdateChecks turns the background update check (after launch, then daily) on or off. */
+  setAutomaticUpdateChecks: bind<[boolean], UpdateStatus>("AppService.SetAutomaticUpdateChecks", (on: boolean) => [on]),
   /** ShowQuickPanel summons the floating quick-capture panel from the UI. */
   showQuickPanel: bind<[], void>("AppService.ShowQuickPanel", () => []),
   /** TestTagReminder fires a real preview notification for a specific tag rule (or general test). */
@@ -212,10 +331,19 @@ export const AppService = {
   toggleTask: bind<[string], Task>("AppService.ToggleTask", (taskID: string) => [taskID]),
   /** UpdateBlock renames or recolors a project block. */
   updateBlock: bind<[UpdateBlockInput], ProjectBlock>("AppService.UpdateBlock", (in_: UpdateBlockInput) => [in_]),
+  /** UpdateBlockLayout persists the user's preferred color-block arrangement mode. */
+  updateBlockLayout: bind<[BlockLayout], AppSettings>("AppService.UpdateBlockLayout", (layout: BlockLayout) => [layout]),
+  /** UpdateInspiration edits an inspiration's note, tags, pin and tried state. */
+  updateInspiration: bind<[UpdateInspirationInput], Inspiration>("AppService.UpdateInspiration", (in_: UpdateInspirationInput) => [in_]),
   /** UpdateNote updates a quick note. */
   updateNote: bind<[UpdateNoteInput], QuickNote>("AppService.UpdateNote", (in_: UpdateNoteInput) => [in_]),
   /** UpdateQuickShortcut changes and re-registers the global floating capture shortcut. */
   updateQuickShortcut: bind<[string], SystemStatus>("AppService.UpdateQuickShortcut", (shortcut: string) => [shortcut]),
+  /**
+   * UpdateRolloverMode switches between automatic next-day rollover and manual carry-over.
+   * When switched to "auto", immediately rolls overdue tasks into today and returns the moved count.
+   */
+  updateRolloverMode: bind<[RolloverMode], number>("AppService.UpdateRolloverMode", (mode: RolloverMode) => [mode]),
   /** UpdateTask modifies an existing task. */
   updateTask: bind<[UpdateTaskInput], Task>("AppService.UpdateTask", (in_: UpdateTaskInput) => [in_]),
   /** UpdateThemeMode applies and persists the light/dark/system theme mode. */
@@ -232,4 +360,5 @@ export const events = {
   reminderFired: event<ReminderNotification>("reminder:fired"),
   quickpanelOpened: event<boolean>("quickpanel:opened"),
   appFocus: event<FocusTarget>("app:focus"),
+  updateStatus: event<UpdateStatus>("update:status"),
 } as const;

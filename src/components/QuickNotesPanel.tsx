@@ -15,7 +15,7 @@ import type {
   QuickNote,
   UpdateNoteInput,
 } from "../mygo";
-import { getPalette } from "../lib/colors";
+import { BlockChips } from "./BlockChips";
 import { formatNoteTime } from "../lib/dates";
 
 interface QuickNotesPanelProps {
@@ -445,41 +445,12 @@ export function QuickNotesPanel({
                     <div className="text-[11.5px] font-medium" style={{ color: "var(--text-secondary)" }}>
                       选择放入的色块分区：
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {blocks.map((b) => {
-                        const p = getPalette(b.color);
-                        const active = targetBlockId === b.id;
-                        return (
-                          <button
-                            key={b.id}
-                            type="button"
-                            onClick={() => setTargetBlockId(b.id)}
-                            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11.5px] font-medium transition-all"
-                            style={{
-                              background: active
-                                ? isDark
-                                  ? p.cardBgDark
-                                  : p.cardBgLight
-                                : "var(--bg-canvas)",
-                              borderColor: active
-                                ? p.accent
-                                : "var(--border-hairline)",
-                              color: active
-                                ? isDark
-                                  ? p.headerInkDark
-                                  : p.headerInkLight
-                                : "var(--text-secondary)",
-                            }}
-                          >
-                            <span
-                              className="w-2 h-2 rounded-full"
-                              style={{ background: p.accent }}
-                            />
-                            <span>{b.name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <BlockChips
+                      blocks={blocks}
+                      selectedId={targetBlockId}
+                      isDark={isDark}
+                      onSelect={setTargetBlockId}
+                    />
 
                     <div className="flex items-center justify-between gap-2 text-[11.5px]">
                       <input

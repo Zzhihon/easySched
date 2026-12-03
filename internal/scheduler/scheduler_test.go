@@ -102,3 +102,41 @@ func TestSchedulerTagAndTaskReminders(t *testing.T) {
 		}
 	}
 }
+
+func TestSchedulerAutoRolloverAtMidnight(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "data.json")
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	for _, tk := range st.Snapshot().Tasks {
+		_ = st.DeleteTask(tk.ID)
+	}
+	blockID := st.Snapshot().Blocks[0].ID
+
+	// Add an unfinished task dated 2026-11-23 (with NoRollover explicitly false)
+	tk, err := st.CreateTask(model.CreateTaskInput{
+		BlockID: blockID,
+		Date:    "2099-01-01",
+		Title:   "跨天自动保留测试",
+	})
+	if err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+
+	sched := New(st, nil)
+	// Next day in auto mode -> should roll over automatically
+	sched.CheckAt(time.Date(2099, 1, 2, 0, 1, 0, 0, time.Local))
+	found := false
+	for _, item := range st.Snapshot().Tasks {
+		if item.ID == tk.ID {
+			found = true
+			if item.Date != "2099-01-02" || item.OriginDate != "2099-01-01" {
+				t.Fatalf("expected task rolled to 2099-01-02 with origin 2099-01-01, got %+v", item)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("task missing after rollover")
+	}
+}

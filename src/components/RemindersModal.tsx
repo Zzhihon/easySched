@@ -7,14 +7,17 @@ import {
   Keyboard,
   Pencil,
   Plus,
+  RefreshCw,
   Trash2,
   X,
 } from "lucide-react";
 import type {
   SystemStatus,
   TagReminder,
+  UpdateStatus,
   UpsertTagReminderInput,
 } from "../mygo";
+import { ToggleSwitch } from "./ToggleSwitch";
 import {
   formatRepeatRule,
   formatShortcutDisplay,
@@ -26,7 +29,9 @@ interface RemindersModalProps {
   reminders: TagReminder[];
   knownTags: string[];
   themeMode: string;
+  rolloverMode: string;
   systemStatus: SystemStatus | null;
+  updateStatus: UpdateStatus | null;
   onClose: () => void;
   onUpsertReminder: (input: UpsertTagReminderInput) => Promise<void>;
   onToggleReminder: (id: string, enabled: boolean) => Promise<void>;
@@ -34,8 +39,20 @@ interface RemindersModalProps {
   onTestReminder: (ruleId: string) => Promise<void>;
   onUpdateShortcut: (shortcut: string) => Promise<void>;
   onUpdateTheme: (mode: string) => Promise<void>;
+  onUpdateRolloverMode: (mode: "auto" | "manual") => Promise<void>;
   onRevealData: () => Promise<void>;
   onExportBackup: () => Promise<void>;
+  onCheckForUpdates: () => Promise<void>;
+  onSetAutomaticUpdateChecks: (on: boolean) => Promise<void>;
+}
+
+function formatCheckTime(iso: string): string {
+  return new Date(iso).toLocaleString("zh-CN", {
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 const WEEKDAYS = [
@@ -60,7 +77,9 @@ export function RemindersModal({
   reminders,
   knownTags,
   themeMode,
+  rolloverMode,
   systemStatus,
+  updateStatus,
   onClose,
   onUpsertReminder,
   onToggleReminder,
@@ -68,8 +87,11 @@ export function RemindersModal({
   onTestReminder,
   onUpdateShortcut,
   onUpdateTheme,
+  onUpdateRolloverMode,
   onRevealData,
   onExportBackup,
+  onCheckForUpdates,
+  onSetAutomaticUpdateChecks,
 }: RemindersModalProps) {
   const [tab, setTab] = useState<"reminders" | "settings">("reminders");
 
@@ -222,7 +244,7 @@ export function RemindersModal({
               }}
             >
               <Keyboard className="w-3.5 h-3.5" />
-              <span>快捷键与数据</span>
+              <span>偏好与数据</span>
             </button>
           </div>
 
@@ -576,28 +598,12 @@ export function RemindersModal({
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
 
-                        {/* Toggle Switch */}
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={r.enabled}
-                          onClick={() => void onToggleReminder(r.id, !r.enabled)}
-                          className="ml-1 relative w-9 h-5 rounded-full transition-colors"
-                          style={{
-                            background: r.enabled
-                              ? "var(--accent-ink)"
-                              : "var(--border-strong)",
-                          }}
-                        >
-                          <span
-                            className="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform shadow-sm"
-                            style={{
-                              transform: r.enabled
-                                ? "translateX(16px)"
-                                : "translateX(0px)",
-                            }}
-                          />
-                        </button>
+                        <ToggleSwitch
+                          checked={r.enabled}
+                          onChange={(next) => void onToggleReminder(r.id, next)}
+                          label={`启用 #${r.tag} 提醒`}
+                          className="ml-1"
+                        />
                       </div>
                     </div>
                   ))
@@ -606,6 +612,39 @@ export function RemindersModal({
             </>
           ) : (
             <div className="space-y-4">
+              {/* Auto Rollover Setting */}
+              <div
+                className="rounded-2xl border p-4 flex items-center justify-between gap-4"
+                style={{
+                  background: "var(--bg-canvas)",
+                  borderColor: "var(--border-hairline)",
+                }}
+              >
+                <div>
+                  <h4
+                    className="text-[13px] font-semibold"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    未完成任务自动保留到今天
+                  </h4>
+                  <p
+                    className="text-xs mt-0.5 leading-relaxed"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    {rolloverMode !== "manual"
+                      ? "跨天后自动把往期未完成任务顺延到「今天」（并轻标原日期）；单条可在编辑器里设为「仅限当日」。"
+                      : "已切为手动模式：未完成任务留在原日，在「今天」或历史页顶部可按需一键移到今天。"}
+                  </p>
+                </div>
+                <ToggleSwitch
+                  checked={rolloverMode !== "manual"}
+                  onChange={(next) =>
+                    void onUpdateRolloverMode(next ? "auto" : "manual")
+                  }
+                  label="未完成任务自动保留到今天"
+                />
+              </div>
+
               {/* Global Shortcut */}
               <div
                 className="rounded-2xl border p-4 space-y-3"
@@ -738,6 +777,81 @@ export function RemindersModal({
                     </button>
                   ))}
                 </div>
+              </div>
+
+              {/* Version & self-update */}
+              <div
+                className="rounded-2xl border p-4 space-y-3"
+                style={{
+                  background: "var(--bg-canvas)",
+                  borderColor: "var(--border-hairline)",
+                }}
+              >
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h4 className="text-[13px] font-semibold" style={{ color: "var(--text-primary)" }}>
+                        版本与更新
+                      </h4>
+                      {updateStatus?.availableVersion && (
+                        <span
+                          className="px-2 py-0.5 rounded-full text-[11px] font-medium"
+                          style={{
+                            background: "var(--tone-future-bg)",
+                            color: "var(--tone-future-ink)",
+                          }}
+                        >
+                          发现新版本 v{updateStatus.availableVersion}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs mt-0.5 tabular-nums" style={{ color: "var(--text-muted)" }}>
+                      {updateStatus
+                        ? `当前版本 v${updateStatus.currentVersion} · ${
+                            updateStatus.lastCheck
+                              ? `上次检查 ${formatCheckTime(updateStatus.lastCheck)}`
+                              : "尚未检查过更新"
+                          }`
+                        : "加载中…"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void onCheckForUpdates()}
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium hover:bg-[var(--bg-hover)]"
+                    style={{
+                      background: "var(--bg-surface)",
+                      borderColor: "var(--border-hairline)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>检查更新</span>
+                  </button>
+                </div>
+
+                <div
+                  className="pt-3 border-t flex items-center justify-between gap-4"
+                  style={{ borderColor: "var(--border-hairline)" }}
+                >
+                  <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                    后台自动检查更新
+                    <span className="block" style={{ color: "var(--text-muted)" }}>
+                      启动后和每天各检查一次 GitHub Releases，只读取版本清单，不上传任何数据。
+                    </span>
+                  </p>
+                  <ToggleSwitch
+                    checked={Boolean(updateStatus?.automaticChecks)}
+                    onChange={(next) => void onSetAutomaticUpdateChecks(next)}
+                    label="后台自动检查更新"
+                  />
+                </div>
+
+                {updateStatus && !updateStatus.canUpdate && (
+                  <p className="text-xs leading-relaxed" style={{ color: "var(--text-muted)" }}>
+                    当前构建无法自动更新：开发模式或未签名更新的构建不带更新功能，应用所在目录不可写时也无法替换。请使用正式发布的版本，并放在「应用程序」文件夹。
+                  </p>
+                )}
               </div>
 
               {/* Local Storage & Backup */}

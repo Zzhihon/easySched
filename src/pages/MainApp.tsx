@@ -1,10 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRight, CheckCircle2, Eye, EyeOff, Hash, X } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Columns3,
+  Eye,
+  EyeOff,
+  Hash,
+  LayoutDashboard,
+  LayoutGrid,
+  Rows3,
+  X,
+} from "lucide-react";
 import type {
   ConvertNoteInput,
   ProjectBlock,
   SystemStatus,
+  UpdateInspirationInput,
   UpdateNoteInput,
+  UpdateStatus,
   UpdateTaskInput,
   UpsertTagReminderInput,
   WorkspaceSnapshot,
@@ -13,19 +26,60 @@ import {
   AppService,
   createBrowserPreviewSnapshot,
   createBrowserPreviewStatus,
+  createBrowserPreviewUpdateStatus,
   events,
   inDesktopRuntime,
   notifyLabel,
 } from "../lib/bridge";
 import type { PaletteKey } from "../lib/colors";
-import { shiftDateKey, todayKey } from "../lib/dates";
+import {
+  formatDateHeader,
+  formatRelativeDayDistance,
+  shiftDateKey,
+  todayKey,
+  type DayTaskStat,
+} from "../lib/dates";
 import { TopBar } from "../components/TopBar";
-import { ColorBlockCard } from "../components/ColorBlockCard";
+import { WeekStrip } from "../components/WeekStrip";
+import { ColorBlockCard, type LayoutMode } from "../components/ColorBlockCard";
 import { QuickNotesPanel } from "../components/QuickNotesPanel";
+import { InspirationBoard } from "../components/InspirationBoard";
 import { BlockModal } from "../components/BlockModal";
 import { RemindersModal } from "../components/RemindersModal";
 import { DeleteBlockDialog } from "../components/DeleteBlockDialog";
 import { ToastBanner, type ToastMessage } from "../components/ToastBanner";
+
+const LAYOUT_OPTIONS: {
+  key: LayoutMode;
+  label: string;
+  title: string;
+  Icon: typeof LayoutGrid;
+}[] = [
+  {
+    key: "grid",
+    label: "网格",
+    title: "双列网格 — 同行色块等高对齐",
+    Icon: LayoutGrid,
+  },
+  {
+    key: "masonry",
+    label: "瀑布",
+    title: "错落瀑布 — 自动贴合不同高度色块",
+    Icon: LayoutDashboard,
+  },
+  {
+    key: "list",
+    label: "通栏",
+    title: "纵向单列 — 专注阅读长标题",
+    Icon: Rows3,
+  },
+  {
+    key: "board",
+    label: "看板",
+    title: "横向看板 — 多项目色块并排对照",
+    Icon: Columns3,
+  },
+];
 
 function useResolvedDark(themeMode: string): boolean {
   const [sysDark, setSysDark] = useState(() =>
@@ -46,13 +100,71 @@ function useResolvedDark(themeMode: string): boolean {
   return sysDark;
 }
 
+/** The two sections of the main window. */
+export type MainView = "tasks" | "inspirations";
+
+const VIEW_STORAGE_KEY = "schednautix:main-view";
+
+function loadStoredView(): MainView {
+  try {
+    return window.localStorage.getItem(VIEW_STORAGE_KEY) === "inspirations"
+      ? "inspirations"
+      : "tasks";
+  } catch {
+    return "tasks";
+  }
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function normalizeLayout(raw?: string): LayoutMode {
+  if (raw === "masonry" || raw === "list" || raw === "board") return raw;
+  return "grid";
+}
+
 export function MainApp() {
   const [workspace, setWorkspace] = useState<WorkspaceSnapshot | null>(null);
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>(todayKey);
+  const [dateTransitionDir, setDateTransitionDir] = useState<
+    "prev" | "next" | null
+  >(null);
   const [activeTagFilter, setActiveTagFilter] = useState<string | null>(null);
   const [hideCompleted, setHideCompleted] = useState(false);
-  const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null);
+  const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(
+    null,
+  );
+  const [view, setView] = useState<MainView>(loadStoredView);
+  const [highlightedInspirationId, setHighlightedInspirationId] = useState<
+    string | null
+  >(null);
+
+  const handleChangeView = useCallback((next: MainView) => {
+    setView(next);
+    try {
+      window.localStorage.setItem(VIEW_STORAGE_KEY, next);
+    } catch {
+      // The choice is only a convenience: without storage the app opens on tasks.
+    }
+  }, []);
+
+  const handleSelectDate = useCallback((nextDate: string) => {
+    setSelectedDate((curr) => {
+      if (nextDate === curr) return curr;
+      setDateTransitionDir(nextDate < curr ? "prev" : "next");
+      return nextDate;
+    });
+  }, []);
+
+  // Per-block fold state & drag-and-drop reordering state
+  const [collapsedBlocks, setCollapsedBlocks] = useState<
+    Record<string, boolean>
+  >({});
+  const [draggingBlockId, setDraggingBlockId] = useState<string | null>(null);
+  const [dragOverBlockId, setDragOverBlockId] = useState<string | null>(null);
 
   // Modals
   const [blockModalOpen, setBlockModalOpen] = useState(false);
@@ -63,21 +175,27 @@ export function MainApp() {
   // Toasts
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
-  const pushToast = useCallback((toast: Omit<ToastMessage, "id">, ttlMs = 4200) => {
-    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    setToasts((prev) => [...prev.slice(-3), { ...toast, id }]);
-    if (ttlMs > 0) {
-      window.setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, ttlMs);
-    }
-  }, []);
+  const pushToast = useCallback(
+    (toast: Omit<ToastMessage, "id">, ttlMs = 4200) => {
+      const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      setToasts((prev) => [...prev.slice(-3), { ...toast, id }]);
+      if (ttlMs > 0) {
+        window.setTimeout(() => {
+          setToasts((prev) => prev.filter((t) => t.id !== id));
+        }, ttlMs);
+      }
+    },
+    [],
+  );
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
   const themeMode = workspace?.settings.themeMode ?? "system";
+  const layoutMode = normalizeLayout(workspace?.settings.blockLayout);
+  const rolloverMode =
+    workspace?.settings.rolloverMode === "manual" ? "manual" : "auto";
   const isDark = useResolvedDark(themeMode);
 
   useEffect(() => {
@@ -97,16 +215,19 @@ export function MainApp() {
         if (!mounted) return;
         setWorkspace(createBrowserPreviewSnapshot());
         setSystemStatus(createBrowserPreviewStatus());
+        setUpdateStatus(createBrowserPreviewUpdateStatus());
         return;
       }
       try {
-        const [snap, status] = await Promise.all([
+        const [snap, status, update] = await Promise.all([
           AppService.getWorkspace(),
           AppService.getSystemStatus(),
+          AppService.getUpdateStatus(),
         ]);
         if (!mounted) return;
         setWorkspace(snap);
         setSystemStatus(status);
+        setUpdateStatus(update);
       } catch (err) {
         console.error("load workspace failed:", err);
       }
@@ -135,8 +256,11 @@ export function MainApp() {
         9000,
       );
     });
+    const offUpdateStatus = events.updateStatus.on(setUpdateStatus);
     const offFocus = events.appFocus.on((target) => {
-      if (target.date) setSelectedDate(target.date);
+      // Reminders point at tasks.
+      handleChangeView("tasks");
+      if (target.date) handleSelectDate(target.date);
       if (target.tag) setActiveTagFilter(target.tag);
       if (target.taskId) {
         setHighlightedTaskId(target.taskId);
@@ -148,13 +272,58 @@ export function MainApp() {
       mounted = false;
       offWorkspace();
       offReminder();
+      offUpdateStatus();
       offFocus();
     };
-  }, [pushToast]);
+  }, [pushToast, handleSelectDate, handleChangeView]);
+
+  // Quick keyboard day navigation (Alt+Left / Alt+Right) when not typing
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (
+        view === "tasks" &&
+        e.altKey &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.shiftKey
+      ) {
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          handleSelectDate(shiftDateKey(selectedDate, -1));
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          handleSelectDate(shiftDateKey(selectedDate, 1));
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [view, selectedDate, handleSelectDate]);
+
+  const taskStatsByDate = useMemo(() => {
+    const map = new Map<string, DayTaskStat>();
+    for (const t of workspace?.tasks ?? []) {
+      const curr = map.get(t.date) ?? { total: 0, done: 0, open: 0 };
+      curr.total += 1;
+      if (t.done) curr.done += 1;
+      else curr.open += 1;
+      map.set(t.date, curr);
+    }
+    return map;
+  }, [workspace?.tasks]);
 
   const blocks = useMemo(
-    () =>
-      [...(workspace?.blocks ?? [])].sort((a, b) => a.order - b.order),
+    () => [...(workspace?.blocks ?? [])].sort((a, b) => a.order - b.order),
     [workspace?.blocks],
   );
 
@@ -183,6 +352,32 @@ export function MainApp() {
     return map;
   }, [blocks, dayTasks]);
 
+  // Balanced 2-column masonry distribution (avoids CSS-column popover clipping)
+  const masonryColumns = useMemo(() => {
+    const left: { block: ProjectBlock; index: number }[] = [];
+    const right: { block: ProjectBlock; index: number }[] = [];
+    let leftWeight = 0;
+    let rightWeight = 0;
+
+    blocks.forEach((block, index) => {
+      const list = tasksByBlock.get(block.id) ?? [];
+      const visibleCount = hideCompleted
+        ? list.filter((t) => !t.done).length
+        : list.length;
+      const weight = collapsedBlocks[block.id] ? 1 : 2.5 + visibleCount;
+
+      if (leftWeight <= rightWeight) {
+        left.push({ block, index });
+        leftWeight += weight;
+      } else {
+        right.push({ block, index });
+        rightWeight += weight;
+      }
+    });
+
+    return [left, right] as const;
+  }, [blocks, tasksByBlock, hideCompleted, collapsedBlocks]);
+
   const allDayTasksRaw = useMemo(
     () => (workspace?.tasks ?? []).filter((t) => t.date === selectedDate),
     [workspace?.tasks, selectedDate],
@@ -192,14 +387,28 @@ export function MainApp() {
   const progressPct =
     dayTotalCount > 0 ? Math.round((dayDoneCount / dayTotalCount) * 100) : 0;
 
-  const isViewingToday = selectedDate === todayKey();
-  const yesterday = shiftDateKey(todayKey(), -1);
-  const yesterdayOpenCount = useMemo(() => {
-    if (!isViewingToday) return 0;
-    return (workspace?.tasks ?? []).filter(
-      (t) => t.date === yesterday && !t.done,
-    ).length;
-  }, [workspace?.tasks, isViewingToday, yesterday]);
+  const today = todayKey();
+  const isViewingToday = selectedDate === today;
+  const isViewingPast = selectedDate < today;
+
+  // All unfinished tasks from any earlier date (< today) — shown in manual mode when viewing today
+  const pastOpenSummary = useMemo(() => {
+    let count = 0;
+    let earliest = "";
+    for (const t of workspace?.tasks ?? []) {
+      if (!t.done && t.date < today) {
+        count += 1;
+        if (!earliest || t.date < earliest) earliest = t.date;
+      }
+    }
+    return { count, earliest };
+  }, [workspace?.tasks, today]);
+
+  // Open tasks on the currently viewed historical date
+  const selectedPastOpenCount = useMemo(() => {
+    if (!isViewingPast) return 0;
+    return allDayTasksRaw.filter((t) => !t.done).length;
+  }, [allDayTasksRaw, isViewingPast]);
 
   const activeReminderCount = useMemo(
     () => (workspace?.tagReminders ?? []).filter((r) => r.enabled).length,
@@ -236,6 +445,51 @@ export function MainApp() {
     await AppService.reorderBlocks(next);
   };
 
+  const handleDropOnBlock = async (targetBlockId: string) => {
+    const sourceId = draggingBlockId;
+    setDraggingBlockId(null);
+    setDragOverBlockId(null);
+    if (!sourceId || sourceId === targetBlockId) return;
+
+    const ids = blocks.map((b) => b.id);
+    const fromIdx = ids.indexOf(sourceId);
+    const toIdx = ids.indexOf(targetBlockId);
+    if (fromIdx < 0 || toIdx < 0) return;
+
+    const next = [...ids];
+    const [moved] = next.splice(fromIdx, 1);
+    if (!moved) return;
+    next.splice(toIdx, 0, moved);
+
+    if (!inDesktopRuntime()) {
+      setWorkspace((prev) => {
+        if (!prev) return prev;
+        const orderMap = new Map(next.map((id, i) => [id, i]));
+        return {
+          ...prev,
+          blocks: prev.blocks.map((b) => ({
+            ...b,
+            order: orderMap.get(b.id) ?? b.order,
+          })),
+        };
+      });
+      return;
+    }
+    await AppService.reorderBlocks(next);
+  };
+
+  const handleUpdateLayout = async (mode: LayoutMode) => {
+    if (!inDesktopRuntime()) {
+      setWorkspace((prev) =>
+        prev
+          ? { ...prev, settings: { ...prev.settings, blockLayout: mode } }
+          : prev,
+      );
+      return;
+    }
+    await AppService.updateBlockLayout(mode);
+  };
+
   const handleDeleteBlockConfirm = async (
     blockId: string,
     moveToBlockId: string,
@@ -269,11 +523,57 @@ export function MainApp() {
     await AppService.deleteTask(taskId);
   };
 
-  const handleCarryOver = async () => {
+  const handleRolloverAllOverdue = async () => {
     if (!inDesktopRuntime()) return;
-    const moved = await AppService.carryOverTasks(yesterday, todayKey());
+    const moved = await AppService.rolloverAllOverdue(todayKey());
     if (moved > 0) {
-      pushToast({ title: `已顺延昨日 ${moved} 项未完成任务到今天` });
+      pushToast({ title: `已将往期 ${moved} 项未完成任务移到今天` });
+    }
+  };
+
+  const handleCarryOverSelectedDay = async () => {
+    if (!inDesktopRuntime()) return;
+    const moved = await AppService.carryOverTasks(selectedDate, todayKey());
+    if (moved > 0) {
+      handleSelectDate(todayKey());
+      pushToast({ title: `已将 ${moved} 项未完成任务移到今天` });
+    }
+  };
+
+  const handleMoveTaskToToday = async (taskId: string) => {
+    if (!inDesktopRuntime()) return;
+    const updated = await AppService.moveTaskToToday(taskId);
+    pushToast({ title: `已移到今天`, body: updated.title });
+  };
+
+  const handleReturnTaskToOrigin = async (taskId: string) => {
+    if (!inDesktopRuntime()) return;
+    const updated = await AppService.returnTaskToOrigin(taskId);
+    pushToast({
+      title: `已退回原日期 ${updated.date}`,
+      body: "已将该任务标记为「仅限当日」，不再自动顺延",
+    });
+  };
+
+  const handleUpdateRolloverMode = async (mode: "auto" | "manual") => {
+    if (!inDesktopRuntime()) {
+      setWorkspace((prev) =>
+        prev
+          ? { ...prev, settings: { ...prev.settings, rolloverMode: mode } }
+          : prev,
+      );
+      return;
+    }
+    const moved = await AppService.updateRolloverMode(mode);
+    if (mode === "auto") {
+      pushToast({
+        title:
+          moved > 0
+            ? `已开启自动保留，并将往期 ${moved} 项未完成移至今天`
+            : "已开启未完成任务跨天自动保留",
+      });
+    } else {
+      pushToast({ title: "已切换为手动顺延模式" });
     }
   };
 
@@ -301,9 +601,65 @@ export function MainApp() {
     if (!inDesktopRuntime()) return;
     await AppService.convertNoteToTask(input);
     if (input.date !== selectedDate) {
-      setSelectedDate(input.date);
+      handleSelectDate(input.date);
     }
     pushToast({ title: "已将随手记转为色块任务" });
+  };
+
+  const handleCreateInspiration = async (text: string) => {
+    if (!inDesktopRuntime()) return;
+    try {
+      const { inspiration, duplicate } = await AppService.createInspiration({
+        text,
+      });
+      if (duplicate) {
+        setHighlightedInspirationId(inspiration.id);
+        window.setTimeout(() => setHighlightedInspirationId(null), 2600);
+        pushToast({
+          title: "这条链接已经在灵感集里",
+          body: "新写的备注和标签已合并到原来的卡片",
+        });
+      }
+    } catch (err) {
+      pushToast({ title: "没能收藏这条灵感", body: errorMessage(err) });
+    }
+  };
+
+  const handleUpdateInspiration = async (input: UpdateInspirationInput) => {
+    if (!inDesktopRuntime()) return;
+    await AppService.updateInspiration(input);
+  };
+
+  const handleDeleteInspiration = async (id: string) => {
+    if (!inDesktopRuntime()) return;
+    await AppService.deleteInspiration(id);
+  };
+
+  const handleRefreshInspiration = async (id: string) => {
+    if (!inDesktopRuntime()) return;
+    try {
+      await AppService.refreshInspiration(id);
+    } catch (err) {
+      pushToast({ title: "没能获取链接的内容卡片", body: errorMessage(err) });
+    }
+  };
+
+  const handleOpenLink = (url: string) => {
+    if (inDesktopRuntime()) {
+      void AppService.openExternalLink(url);
+    } else {
+      window.open(url, "_blank", "noopener");
+    }
+  };
+
+  const handlePlanInspirationTask = async (id: string, blockId: string) => {
+    if (!inDesktopRuntime()) return;
+    const task = await AppService.convertInspirationToTask({
+      inspirationId: id,
+      blockId,
+      date: todayKey(),
+    });
+    pushToast({ title: "已加入今日任务", body: task.title });
   };
 
   const handleUpsertReminder = async (input: UpsertTagReminderInput) => {
@@ -337,7 +693,9 @@ export function MainApp() {
   const handleUpdateTheme = async (mode: string) => {
     if (!inDesktopRuntime()) {
       setWorkspace((prev) =>
-        prev ? { ...prev, settings: { ...prev.settings, themeMode: mode } } : prev,
+        prev
+          ? { ...prev, settings: { ...prev.settings, themeMode: mode } }
+          : prev,
       );
       return;
     }
@@ -346,7 +704,8 @@ export function MainApp() {
 
   const handleCycleTheme = () => {
     const order = ["system", "light", "dark"];
-    const next = order[(order.indexOf(themeMode) + 1) % order.length] ?? "system";
+    const next =
+      order[(order.indexOf(themeMode) + 1) % order.length] ?? "system";
     void handleUpdateTheme(next);
   };
 
@@ -369,25 +728,106 @@ export function MainApp() {
     }
   };
 
+  const handleCheckForUpdates = async () => {
+    if (!inDesktopRuntime()) {
+      pushToast({
+        title: "[预览] 检查更新",
+        body: "请运行桌面客户端以检查并安装新版本。",
+      });
+      return;
+    }
+    await AppService.checkForUpdates();
+  };
+
+  const handleSetAutomaticUpdateChecks = async (on: boolean) => {
+    if (!inDesktopRuntime()) {
+      setUpdateStatus((prev) =>
+        prev ? { ...prev, automaticChecks: on } : prev,
+      );
+      return;
+    }
+    setUpdateStatus(await AppService.setAutomaticUpdateChecks(on));
+  };
+
   const handleToggleTagFilter = (tag: string) => {
     setActiveTagFilter((curr) =>
       curr && curr.toLowerCase() === tag.toLowerCase() ? null : tag,
     );
   };
 
+  const renderBlockCard = (block: ProjectBlock, idx: number) => (
+    <ColorBlockCard
+      key={block.id}
+      block={block}
+      index={idx}
+      totalBlocks={blocks.length}
+      tasks={tasksByBlock.get(block.id) ?? []}
+      allBlocks={blocks}
+      knownTags={workspace?.knownTags ?? []}
+      isDark={isDark}
+      layoutMode={layoutMode}
+      collapsed={Boolean(collapsedBlocks[block.id])}
+      isDragOver={dragOverBlockId === block.id && draggingBlockId !== block.id}
+      hideCompleted={hideCompleted}
+      activeTagFilter={activeTagFilter}
+      highlightedTaskId={highlightedTaskId}
+      onAddTask={handleAddTask}
+      onToggleTask={(id) => void handleToggleTask(id)}
+      onUpdateTask={handleUpdateTask}
+      onDeleteTask={(id) => void handleDeleteTask(id)}
+      onMoveTaskToToday={(id) => void handleMoveTaskToToday(id)}
+      onReturnTaskToOrigin={handleReturnTaskToOrigin}
+      onQuickRecolor={handleQuickRecolor}
+      onEditBlock={(b) => {
+        setEditingBlock(b);
+        setBlockModalOpen(true);
+      }}
+      onMoveBlock={(id, dir) => void handleMoveBlock(id, dir)}
+      onDeleteBlock={(b) => setDeletingBlock(b)}
+      onToggleCollapse={(id) =>
+        setCollapsedBlocks((prev) => ({ ...prev, [id]: !prev[id] }))
+      }
+      onDragStartBlock={(id) => setDraggingBlockId(id)}
+      onDragOverBlock={(id) => {
+        if (draggingBlockId && draggingBlockId !== id) {
+          setDragOverBlockId(id);
+        }
+      }}
+      onDropOnBlock={(targetId) => void handleDropOnBlock(targetId)}
+      onDragEndBlock={() => {
+        setDraggingBlockId(null);
+        setDragOverBlockId(null);
+      }}
+      onClickTag={handleToggleTagFilter}
+    />
+  );
+
   if (!workspace) {
     return (
-      <div className="h-full flex items-center justify-center text-xs" style={{ color: "var(--text-muted)" }}>
+      <div
+        className="h-full flex items-center justify-center text-xs"
+        style={{ color: "var(--text-muted)" }}
+      >
         正在打开随身记…
       </div>
     );
   }
 
+  const selectedDateInfo = formatDateHeader(selectedDate);
+  const selectedDayRel = formatRelativeDayDistance(selectedDate);
+  const dayTransitionClass =
+    dateTransitionDir === "prev"
+      ? "animate-day-prev"
+      : dateTransitionDir === "next"
+        ? "animate-day-next"
+        : "";
+
   return (
     <div className="h-full flex flex-col overflow-hidden">
       <TopBar
-        selectedDate={selectedDate}
-        onSelectDate={setSelectedDate}
+        view={view}
+        onChangeView={handleChangeView}
+        inspirationCount={workspace.inspirations.length}
         activeReminderCount={activeReminderCount}
         quickShortcut={workspace.settings.quickShortcut}
         themeMode={themeMode}
@@ -402,41 +842,117 @@ export function MainApp() {
         }}
       />
 
-      {/* Main 2-column workspace */}
-      <div className="flex-1 min-h-0 flex overflow-hidden">
+      {view === "inspirations" && (
+        <div className="flex-1 min-h-0 flex overflow-hidden">
+          <InspirationBoard
+            inspirations={workspace.inspirations}
+            blocks={blocks}
+            isDark={isDark}
+            highlightedId={highlightedInspirationId}
+            onCreate={handleCreateInspiration}
+            onUpdate={handleUpdateInspiration}
+            onDelete={(id) => void handleDeleteInspiration(id)}
+            onRefresh={handleRefreshInspiration}
+            onOpen={handleOpenLink}
+            onPlanTask={handlePlanInspirationTask}
+          />
+        </div>
+      )}
+
+      {/* Main 2-column workspace: stays mounted behind the inspiration board, so
+          drafts and scroll positions survive a visit there */}
+      <div
+        className="flex-1 min-h-0 flex overflow-hidden"
+        hidden={view !== "tasks"}
+      >
         {/* Left/Center: Daily Color-Block Board */}
-        <main className="flex-1 min-w-0 h-full overflow-y-auto px-5 py-4 space-y-4">
-          {/* Calm daily summary & filter bar */}
+        <main className="flex-1 min-w-0 h-full overflow-y-auto px-5 py-3.5 space-y-3.5">
+          {/* The one place the date is shown and changed: month calendar, week strip with task dots */}
+          <WeekStrip
+            selectedDate={selectedDate}
+            taskStatsByDate={taskStatsByDate}
+            onSelectDate={handleSelectDate}
+          />
+
+          {/* Calm daily summary, layout switcher & completed toggle */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2 text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div
+                className="flex items-center gap-1.5 text-xs font-medium"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500/80" />
                 <span>
                   {dayTotalCount === 0
-                    ? "今日暂无待办"
-                    : `已完成 ${dayDoneCount} / ${dayTotalCount}`}
+                    ? isViewingToday
+                      ? "今日暂无待办"
+                      : `${selectedDateInfo.main}暂无待办`
+                    : `${isViewingToday ? "今日" : selectedDateInfo.main} · 已完成 ${dayDoneCount} / ${dayTotalCount}`}
                 </span>
               </div>
 
+              {!isViewingToday && (
+                <span
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium"
+                  style={{
+                    background:
+                      selectedDayRel.diffDays < 0
+                        ? "var(--tone-past-bg)"
+                        : "var(--tone-future-bg)",
+                    color:
+                      selectedDayRel.diffDays < 0
+                        ? "var(--tone-past-ink)"
+                        : "var(--tone-future-ink)",
+                  }}
+                >
+                  <span>
+                    {selectedDayRel.diffDays < 0 ? "历史日期" : "未来日程"} ·{" "}
+                    {selectedDayRel.label}
+                  </span>
+                </span>
+              )}
+
               {dayTotalCount > 0 && (
                 <div
-                  className="w-24 h-1.5 rounded-full overflow-hidden"
+                  className="w-20 h-1.5 rounded-full overflow-hidden"
                   style={{ background: "var(--bg-subtle)" }}
                 >
                   <div
                     className="h-full rounded-full transition-all duration-300"
                     style={{
                       width: `${progressPct}%`,
-                      background: progressPct === 100 ? "#10b981" : "var(--accent-ink)",
+                      background:
+                        progressPct === 100 ? "#6FA38A" : "var(--accent-ink)",
                     }}
                   />
                 </div>
               )}
 
-              {yesterdayOpenCount > 0 && (
+              {isViewingToday &&
+                rolloverMode === "manual" &&
+                pastOpenSummary.count > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRolloverAllOverdue()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-medium border transition-colors hover:bg-[var(--bg-hover)]"
+                    style={{
+                      background: "var(--bg-surface)",
+                      borderColor: "var(--border-hairline)",
+                      color: "var(--accent-ink)",
+                    }}
+                    title={`最早起源于 ${pastOpenSummary.earliest}`}
+                  >
+                    <span>
+                      往期有 {pastOpenSummary.count} 项未完成 · 移到今天
+                    </span>
+                    <ArrowRight className="w-3 h-3" />
+                  </button>
+                )}
+
+              {isViewingPast && selectedPastOpenCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => void handleCarryOver()}
+                  onClick={() => void handleCarryOverSelectedDay()}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-medium border transition-colors hover:bg-[var(--bg-hover)]"
                   style={{
                     background: "var(--bg-surface)",
@@ -444,30 +960,69 @@ export function MainApp() {
                     color: "var(--accent-ink)",
                   }}
                 >
-                  <span>顺延昨日 {yesterdayOpenCount} 项未完成</span>
+                  <span>将该日 {selectedPastOpenCount} 项未完成移到今天</span>
                   <ArrowRight className="w-3 h-3" />
                 </button>
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setHideCompleted((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs transition-colors hover:bg-[var(--bg-hover)]"
-              style={{ color: "var(--text-muted)" }}
-            >
-              {hideCompleted ? (
-                <>
-                  <Eye className="w-3.5 h-3.5" />
-                  <span>显示已完成</span>
-                </>
-              ) : (
-                <>
-                  <EyeOff className="w-3.5 h-3.5" />
-                  <span>隐藏已完成</span>
-                </>
-              )}
-            </button>
+            <div className="flex items-center gap-2">
+              {/* 4-Mode Color Block Arrangement Switcher */}
+              <div
+                className="inline-flex items-center p-0.5 rounded-xl border"
+                style={{
+                  background: "var(--bg-subtle)",
+                  borderColor: "var(--border-hairline)",
+                }}
+                role="group"
+                aria-label="色块排列方式"
+              >
+                {LAYOUT_OPTIONS.map(({ key, label, title, Icon }) => {
+                  const active = layoutMode === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => void handleUpdateLayout(key)}
+                      title={title}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11.5px] font-medium transition-all"
+                      style={{
+                        background: active
+                          ? "var(--bg-surface)"
+                          : "transparent",
+                        color: active
+                          ? "var(--text-primary)"
+                          : "var(--text-muted)",
+                        boxShadow: active ? "var(--shadow-card)" : "none",
+                      }}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setHideCompleted((v) => !v)}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs transition-colors hover:bg-[var(--bg-hover)]"
+                style={{ color: "var(--text-muted)" }}
+                title={hideCompleted ? "显示已完成任务" : "隐藏已完成任务"}
+              >
+                {hideCompleted ? (
+                  <>
+                    <Eye className="w-3.5 h-3.5" />
+                    <span className="hidden md:inline">显示已完成</span>
+                  </>
+                ) : (
+                  <>
+                    <EyeOff className="w-3.5 h-3.5" />
+                    <span className="hidden md:inline">隐藏已完成</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
 
           {/* Lightweight #Tag quick filter bar */}
@@ -484,8 +1039,7 @@ export function MainApp() {
                 const active =
                   activeTagFilter?.toLowerCase() === tag.toLowerCase();
                 const hasRule = workspace.tagReminders.some(
-                  (r) =>
-                    r.enabled && r.tag.toLowerCase() === tag.toLowerCase(),
+                  (r) => r.enabled && r.tag.toLowerCase() === tag.toLowerCase(),
                 );
                 return (
                   <button
@@ -515,7 +1069,7 @@ export function MainApp() {
                       <span
                         className="w-1.5 h-1.5 rounded-full"
                         style={{
-                          background: active ? "#fbbf24" : "#3b82f6",
+                          background: active ? "#d4b483" : "var(--accent-ink)",
                         }}
                       />
                     )}
@@ -537,35 +1091,37 @@ export function MainApp() {
             </div>
           )}
 
-          {/* Color-Block Project Cards Grid */}
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start pb-6">
-            {blocks.map((block, idx) => (
-              <ColorBlockCard
-                key={block.id}
-                block={block}
-                index={idx}
-                totalBlocks={blocks.length}
-                tasks={tasksByBlock.get(block.id) ?? []}
-                allBlocks={blocks}
-                knownTags={workspace.knownTags}
-                isDark={isDark}
-                hideCompleted={hideCompleted}
-                activeTagFilter={activeTagFilter}
-                highlightedTaskId={highlightedTaskId}
-                onAddTask={handleAddTask}
-                onToggleTask={(id) => void handleToggleTask(id)}
-                onUpdateTask={handleUpdateTask}
-                onDeleteTask={(id) => void handleDeleteTask(id)}
-                onQuickRecolor={handleQuickRecolor}
-                onEditBlock={(b) => {
-                  setEditingBlock(b);
-                  setBlockModalOpen(true);
-                }}
-                onMoveBlock={(id, dir) => void handleMoveBlock(id, dir)}
-                onDeleteBlock={(b) => setDeletingBlock(b)}
-                onClickTag={handleToggleTagFilter}
-              />
-            ))}
+          {/* Color-Block Arrangement Views — directional subtle transition on date switch */}
+          <div key={selectedDate} className={dayTransitionClass}>
+            {layoutMode === "grid" && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pb-6">
+                {blocks.map((block, idx) => renderBlockCard(block, idx))}
+              </div>
+            )}
+
+            {layoutMode === "masonry" && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start pb-6">
+                {masonryColumns.map((col, colIdx) => (
+                  <div key={colIdx} className="flex flex-col gap-4 min-w-0">
+                    {col.map(({ block, index }) =>
+                      renderBlockCard(block, index),
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {layoutMode === "list" && (
+              <div className="flex flex-col gap-3.5 max-w-3xl pb-6">
+                {blocks.map((block, idx) => renderBlockCard(block, idx))}
+              </div>
+            )}
+
+            {layoutMode === "board" && (
+              <div className="flex items-start gap-3.5 overflow-x-auto pb-6 min-h-[340px]">
+                {blocks.map((block, idx) => renderBlockCard(block, idx))}
+              </div>
+            )}
           </div>
         </main>
 
@@ -600,7 +1156,9 @@ export function MainApp() {
         reminders={workspace.tagReminders}
         knownTags={workspace.knownTags}
         themeMode={themeMode}
+        rolloverMode={rolloverMode}
         systemStatus={systemStatus}
+        updateStatus={updateStatus}
         onClose={() => setRemindersOpen(false)}
         onUpsertReminder={handleUpsertReminder}
         onToggleReminder={handleToggleReminder}
@@ -608,8 +1166,11 @@ export function MainApp() {
         onTestReminder={handleTestReminder}
         onUpdateShortcut={handleUpdateShortcut}
         onUpdateTheme={handleUpdateTheme}
+        onUpdateRolloverMode={handleUpdateRolloverMode}
         onRevealData={handleRevealData}
         onExportBackup={handleExportBackup}
+        onCheckForUpdates={handleCheckForUpdates}
+        onSetAutomaticUpdateChecks={handleSetAutomaticUpdateChecks}
       />
 
       <DeleteBlockDialog
@@ -629,7 +1190,8 @@ export function MainApp() {
         toasts={toasts}
         onDismiss={dismissToast}
         onFocusToast={(toast) => {
-          if (toast.taskDate) setSelectedDate(toast.taskDate);
+          if (toast.taskDate || toast.tag) handleChangeView("tasks");
+          if (toast.taskDate) handleSelectDate(toast.taskDate);
           if (toast.tag) setActiveTagFilter(toast.tag);
         }}
       />

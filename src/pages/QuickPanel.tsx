@@ -3,6 +3,8 @@ import {
   Check,
   Clock,
   ExternalLink,
+  Lightbulb,
+  Link2,
   NotebookPen,
   ListTodo,
   SendHorizontal,
@@ -16,10 +18,45 @@ import {
 } from "../lib/bridge";
 import { getPalette } from "../lib/colors";
 import { todayKey } from "../lib/dates";
+import { displayURL, findLink } from "../lib/inspirations";
+
+type CaptureMode = "note" | "task" | "inspiration";
+
+const MODES: {
+  key: CaptureMode;
+  label: string;
+  Icon: typeof NotebookPen;
+  placeholder: string;
+  submitLabel: string;
+}[] = [
+  {
+    key: "note",
+    label: "随手记",
+    Icon: NotebookPen,
+    placeholder: "随时记下想法或备忘… 支持 #标签（Enter 保存，Shift+Enter 换行）",
+    submitLabel: "记入随手记",
+  },
+  {
+    key: "task",
+    label: "今日任务",
+    Icon: ListTodo,
+    placeholder: "输入今日任务… 支持 #标签（Enter 直接加入所选色块）",
+    submitLabel: "加入今日色块",
+  },
+  {
+    key: "inspiration",
+    label: "灵感",
+    Icon: Lightbulb,
+    placeholder: "粘贴 X / GitHub / 网页链接，后面可以写备注和 #标签（Enter 收藏）",
+    submitLabel: "收入灵感集",
+  },
+];
 
 export function QuickPanel() {
   const [workspace, setWorkspace] = useState<WorkspaceSnapshot | null>(null);
-  const [mode, setMode] = useState<"note" | "task">("note");
+  const [mode, setMode] = useState<CaptureMode>("note");
+  // A link waiting on the clipboard that is not collected yet.
+  const [clipboardLink, setClipboardLink] = useState("");
   const [text, setText] = useState("");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [selectedBlockId, setSelectedBlockId] = useState<string>("");
@@ -49,6 +86,11 @@ export function QuickPanel() {
 
     if (!inDesktopRuntime()) return;
 
+    const sniffClipboard = () => {
+      AppService.clipboardLink().then(setClipboardLink, () => setClipboardLink(""));
+    };
+    sniffClipboard();
+
     const offWs = events.workspaceChanged.on((snap) => {
       setWorkspace(snap);
       setSelectedBlockId((curr) =>
@@ -60,6 +102,7 @@ export function QuickPanel() {
 
     const offOpen = events.quickpanelOpened.on(() => {
       setSavedFlash(false);
+      sniffClipboard();
       window.setTimeout(() => {
         inputRef.current?.focus();
       }, 30);
@@ -87,13 +130,20 @@ export function QuickPanel() {
     }
   };
 
-  const handleSubmit = async () => {
-    const trimmed = text.trim();
+  const handleSubmit = async (collectLink = "") => {
+    // Collecting the clipboard link takes what is typed as its note.
+    const trimmed = `${collectLink} ${text}`.trim();
     if (!trimmed || submitting) return;
     setSubmitting(true);
     try {
       if (inDesktopRuntime()) {
-        if (mode === "note") {
+        if (collectLink || mode === "inspiration") {
+          await AppService.createInspiration({
+            text: trimmed,
+            tags: selectedTags,
+          });
+          setClipboardLink("");
+        } else if (mode === "note") {
           await AppService.createNote({
             content: trimmed,
             tags: selectedTags,
@@ -127,6 +177,7 @@ export function QuickPanel() {
     );
   };
 
+  const activeMode = MODES.find((o) => o.key === mode) ?? MODES[0]!;
   const blocks: ProjectBlock[] = [...(workspace?.blocks ?? [])].sort(
     (a, b) => a.order - b.order,
   );
@@ -161,43 +212,25 @@ export function QuickPanel() {
             ["--app-region" as string]: "no-drag",
           }}
         >
-          <button
-            type="button"
-            onClick={() => {
-              setMode("note");
-              inputRef.current?.focus();
-            }}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-all"
-            style={{
-              background: mode === "note" ? "var(--bg-surface)" : "transparent",
-              color:
-                mode === "note"
-                  ? "var(--text-primary)"
-                  : "var(--text-secondary)",
-            }}
-          >
-            <NotebookPen className="w-3.5 h-3.5" />
-            <span>随手记</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setMode("task");
-              inputRef.current?.focus();
-            }}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-all"
-            style={{
-              background: mode === "task" ? "var(--bg-surface)" : "transparent",
-              color:
-                mode === "task"
-                  ? "var(--text-primary)"
-                  : "var(--text-secondary)",
-            }}
-          >
-            <ListTodo className="w-3.5 h-3.5" />
-            <span>今日任务</span>
-          </button>
+          {MODES.map(({ key, label, Icon }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => {
+                setMode(key);
+                inputRef.current?.focus();
+              }}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-all"
+              style={{
+                background: mode === key ? "var(--bg-surface)" : "transparent",
+                color:
+                  mode === key ? "var(--text-primary)" : "var(--text-secondary)",
+              }}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              <span>{label}</span>
+            </button>
+          ))}
         </div>
 
         <div
@@ -239,15 +272,24 @@ export function QuickPanel() {
               void handleSubmit();
             } else if (e.key === "Tab" && !e.shiftKey) {
               e.preventDefault();
-              setMode((m) => (m === "note" ? "task" : "note"));
+              setMode((m) => {
+                const next = MODES.findIndex((o) => o.key === m) + 1;
+                return MODES[next % MODES.length]?.key ?? "note";
+              });
+            }
+          }}
+          onPaste={(e) => {
+            // A link pasted into an empty note is most likely an inspiration.
+            if (
+              mode === "note" &&
+              !text.trim() &&
+              findLink(e.clipboardData.getData("text/plain"))
+            ) {
+              setMode("inspiration");
             }
           }}
           autoFocus
-          placeholder={
-            mode === "note"
-              ? "随时记下想法或备忘… 支持 #标签（Enter 保存，Shift+Enter 换行）"
-              : "输入今日任务… 支持 #标签（Enter 直接加入所选色块）"
-          }
+          placeholder={activeMode.placeholder}
           className="flex-1 w-full text-[14.5px] leading-relaxed bg-transparent outline-none resize-none placeholder:text-[var(--text-muted)]"
           style={{ color: "var(--text-primary)" }}
         />
@@ -332,14 +374,32 @@ export function QuickPanel() {
           background: "var(--bg-canvas)",
         }}
       >
-        <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-          Tab 切换模式 · 支持输入 #标签
-        </span>
+        {clipboardLink && !savedFlash ? (
+          <button
+            type="button"
+            onClick={() => void handleSubmit(clipboardLink)}
+            disabled={submitting}
+            className="min-w-0 inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-medium border transition-colors hover:bg-[var(--bg-hover)]"
+            style={{
+              borderColor: "var(--border-hairline)",
+              color: "var(--accent-ink)",
+            }}
+            title={`把剪贴板里的链接收入灵感集（已输入的文字作为备注）\n${clipboardLink}`}
+          >
+            <Link2 className="w-3 h-3 shrink-0" />
+            <span className="shrink-0">收藏剪贴板链接</span>
+            <span className="truncate opacity-70">{displayURL(clipboardLink)}</span>
+          </button>
+        ) : (
+          <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+            Tab 切换模式 · 支持输入 #标签
+          </span>
+        )}
 
         {savedFlash ? (
           <span className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-medium bg-emerald-500 text-white">
             <Check className="w-3.5 h-3.5" />
-            <span>已记录</span>
+            <span>{mode === "inspiration" ? "已收藏" : "已记录"}</span>
           </span>
         ) : (
           <button
@@ -353,7 +413,7 @@ export function QuickPanel() {
             }}
           >
             <SendHorizontal className="w-3.5 h-3.5" />
-            <span>{mode === "note" ? "记入随手记" : "加入今日色块"}</span>
+            <span>{activeMode.submitLabel}</span>
           </button>
         )}
       </div>

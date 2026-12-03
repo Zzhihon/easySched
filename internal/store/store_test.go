@@ -133,3 +133,89 @@ func TestCarryOverAndTagReminders(t *testing.T) {
 		t.Fatalf("unexpected reminder rule: %+v", rule)
 	}
 }
+
+func TestAutoRolloverOriginAndOptOut(t *testing.T) {
+	day1 := time.Date(2026, 11, 23, 10, 0, 0, 0, time.Local)
+	path := filepath.Join(t.TempDir(), "data.json")
+	s, err := openWithClock(path, func() time.Time { return day1 })
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	blockID := s.Snapshot().Blocks[0].ID
+
+	// Clear seeded tasks for clean assertions
+	for _, tk := range s.Snapshot().Tasks {
+		_ = s.DeleteTask(tk.ID)
+	}
+
+	normalTask, err := s.CreateTask(model.CreateTaskInput{
+		BlockID: blockID,
+		Date:    "2026-11-23",
+		Title:   "需要顺延的长期任务",
+	})
+	if err != nil {
+		t.Fatalf("create normal task: %v", err)
+	}
+	dayOnlyTask, err := s.CreateTask(model.CreateTaskInput{
+		BlockID:    blockID,
+		Date:       "2026-11-23",
+		Title:      "仅限当天的散步",
+		NoRollover: true,
+	})
+	if err != nil {
+		t.Fatalf("create day-only task: %v", err)
+	}
+	doneTask, err := s.CreateTask(model.CreateTaskInput{
+		BlockID: blockID,
+		Date:    "2026-11-23",
+		Title:   "已经完成的任务",
+	})
+	if err != nil {
+		t.Fatalf("create done task: %v", err)
+	}
+	_, _ = s.ToggleTask(doneTask.ID)
+
+	// 5 days later (2026-11-28): auto rollover moves only normalTask and records OriginDate
+	moved, err := s.RolloverOverdueTasks("2026-11-28", true)
+	if err != nil {
+		t.Fatalf("rollover: %v", err)
+	}
+	if moved != 1 {
+		t.Fatalf("expected 1 rolled-over task, got %d", moved)
+	}
+
+	// Next day (2026-11-29): rolls again while preserving original OriginDate 2026-11-23
+	moved2, err := s.RolloverOverdueTasks("2026-11-29", true)
+	if err != nil {
+		t.Fatalf("rollover day 2: %v", err)
+	}
+	if moved2 != 1 {
+		t.Fatalf("expected 1 rolled-over task on day 2, got %d", moved2)
+	}
+
+	for _, tk := range s.Snapshot().Tasks {
+		switch tk.ID {
+		case normalTask.ID:
+			if tk.Date != "2026-11-29" || tk.OriginDate != "2026-11-23" {
+				t.Fatalf("expected date 2026-11-29 & origin 2026-11-23, got %+v", tk)
+			}
+		case dayOnlyTask.ID:
+			if tk.Date != "2026-11-23" {
+				t.Fatalf("expected NoRollover task to stay on 2026-11-23, got %s", tk.Date)
+			}
+		case doneTask.ID:
+			if tk.Date != "2026-11-23" {
+				t.Fatalf("expected done task to stay on 2026-11-23, got %s", tk.Date)
+			}
+		}
+	}
+
+	// Returning task to origin puts it back on 2026-11-23 and sets NoRollover=true
+	returned, err := s.ReturnTaskToOrigin(normalTask.ID)
+	if err != nil {
+		t.Fatalf("return to origin: %v", err)
+	}
+	if returned.Date != "2026-11-23" || returned.OriginDate != "" || !returned.NoRollover {
+		t.Fatalf("unexpected returned task: %+v", returned)
+	}
+}

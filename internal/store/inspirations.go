@@ -70,6 +70,65 @@ func (s *Store) CreateInspiration(in model.CreateInspirationInput) (insp model.I
 	return cloneInspiration(insp), false, nil
 }
 
+// CreateImageInspiration stores a local diagram/image entry in the inspiration
+// collection. An optional source URL inside note or sourceURL is kept for reference.
+func (s *Store) CreateImageInspiration(
+	imageFile string,
+	title string,
+	note string,
+	sourceURL string,
+	tags []string,
+) (model.Inspiration, error) {
+	if strings.TrimSpace(imageFile) == "" {
+		return model.Inspiration{}, errors.New("图片文件不能为空")
+	}
+	cleanTitle := strings.TrimSpace(title)
+	cleanNote := strings.TrimSpace(note)
+	cleanURL := strings.TrimSpace(sourceURL)
+	if cleanURL == "" && cleanNote != "" {
+		if extracted, rest := linkpreview.ExtractURL(cleanNote); extracted != "" {
+			if target, err := linkpreview.Classify(extracted); err == nil {
+				cleanURL = target.URL
+				cleanNote = rest
+			}
+		}
+	} else if cleanURL != "" {
+		if target, err := linkpreview.Classify(cleanURL); err == nil {
+			cleanURL = target.URL
+		} else {
+			cleanURL = ""
+		}
+	}
+
+	mergedTags := MergeTags(tags, ExtractTagsFromText(cleanNote))
+	insp := model.Inspiration{
+		ID:   newID("isp"),
+		URL:  cleanURL,
+		Kind: model.InspirationImage,
+		Note: cleanNote,
+		Tags: mergedTags,
+		Preview: model.LinkPreview{
+			State:     model.PreviewReady,
+			SiteName:  "图解",
+			Title:     cleanTitle,
+			ImageFile: imageFile,
+		},
+	}
+
+	s.mu.Lock()
+	nowStr := s.now().Format(time.RFC3339)
+	insp.CreatedAt, insp.UpdatedAt = nowStr, nowStr
+	s.data.Inspirations = append([]model.Inspiration{insp}, s.data.Inspirations...)
+	s.addKnownTagsLocked(insp.Tags)
+	snap, err := s.commitLocked()
+	s.mu.Unlock()
+	if err != nil {
+		return model.Inspiration{}, err
+	}
+	s.emit(snap)
+	return cloneInspiration(insp), nil
+}
+
 // UpdateInspiration edits an inspiration's note, tags, pin and tried state.
 func (s *Store) UpdateInspiration(in model.UpdateInspirationInput) (model.Inspiration, error) {
 	note := strings.TrimSpace(in.Note)
@@ -82,7 +141,7 @@ func (s *Store) UpdateInspiration(in model.UpdateInspirationInput) (model.Inspir
 		return model.Inspiration{}, errors.New("未找到对应灵感")
 	}
 	insp := &s.data.Inspirations[idx]
-	if insp.URL == "" && note == "" {
+	if insp.URL == "" && insp.Kind != model.InspirationImage && note == "" {
 		s.mu.Unlock()
 		return model.Inspiration{}, errors.New("灵感内容不能为空")
 	}
@@ -221,6 +280,16 @@ func (s *Store) ConvertInspirationToTask(in model.ConvertInspirationInput) (mode
 // else the post's author and opening words, else the note or the link.
 func InspirationHeadline(insp model.Inspiration) string {
 	p := insp.Preview
+	if insp.Kind == model.InspirationImage {
+		switch {
+		case insp.Note != "":
+			return truncateRunes(firstLine(insp.Note), 60)
+		case p.Title != "":
+			return truncateRunes(p.Title, 60)
+		default:
+			return "架构图解"
+		}
+	}
 	switch {
 	case p.Title != "":
 		return truncateRunes(p.Title, 60)

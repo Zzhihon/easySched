@@ -1,20 +1,42 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Lightbulb, Link2, Search, SendHorizontal, X } from "lucide-react";
-import type { Inspiration, ProjectBlock, UpdateInspirationInput } from "../mygo";
+import {
+  ImagePlus,
+  Lightbulb,
+  Link2,
+  Search,
+  SendHorizontal,
+  Upload,
+  X,
+} from "lucide-react";
+import type {
+  CreateImageInspirationInput,
+  Inspiration,
+  ProjectBlock,
+  UpdateInspirationInput,
+} from "../mygo";
 import {
   SOURCE_LABELS,
   estimateCardWeight,
+  extractClipboardImages,
   findLink,
+  readImageFileAsDataURL,
   searchableText,
   sourceOf,
   type InspirationSource,
 } from "../lib/inspirations";
+import { ImageLightbox } from "./ImageLightbox";
 import { InspirationCard } from "./InspirationCard";
 
 type SourceFilter = "all" | InspirationSource;
 type StatusFilter = "all" | "todo" | "tried";
 
-const SOURCE_ORDER: InspirationSource[] = ["github", "x", "link", "text"];
+const SOURCE_ORDER: InspirationSource[] = [
+  "image",
+  "github",
+  "x",
+  "link",
+  "text",
+];
 const STATUS_OPTIONS: { key: StatusFilter; label: string }[] = [
   { key: "all", label: "全部" },
   { key: "todo", label: "想试试" },
@@ -45,24 +67,32 @@ interface InspirationBoardProps {
   isDark: boolean;
   highlightedId: string | null;
   onCreate: (text: string) => Promise<void>;
+  onCreateImage: (input: CreateImageInspirationInput) => Promise<void>;
+  onPickImages: () => Promise<void>;
   onUpdate: (input: UpdateInspirationInput) => Promise<void>;
   onDelete: (id: string) => void;
   onRefresh: (id: string) => Promise<void>;
   onOpen: (url: string) => void;
+  onCopyImage: (id: string) => Promise<void>;
+  onRevealMedia: (id: string) => Promise<void>;
   onPlanTask: (id: string, blockId: string) => Promise<void>;
 }
 
-/** The inspiration collection ("灵感集"): a wall of link cards and ideas. */
+/** The inspiration collection ("灵感集"): architecture diagrams, link cards and ideas. */
 export function InspirationBoard({
   inspirations,
   blocks,
   isDark,
   highlightedId,
   onCreate,
+  onCreateImage,
+  onPickImages,
   onUpdate,
   onDelete,
   onRefresh,
   onOpen,
+  onCopyImage,
+  onRevealMedia,
   onPlanTask,
 }: InspirationBoardProps) {
   const [draft, setDraft] = useState("");
@@ -72,7 +102,11 @@ export function InspirationBoard({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [columnCount, setColumnCount] = useState(3);
+  const [dragActive, setDragActive] = useState(false);
+  const [lightboxId, setLightboxId] = useState<string | null>(null);
+  const dragDepth = useRef(0);
   const wallRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const el = wallRef.current;
@@ -96,11 +130,49 @@ export function InspirationBoard({
     }
   };
 
-  // Pasting a link anywhere on the board (outside a text field) collects it.
+  const ingestImageFiles = async (files: File[], attachDraft = false) => {
+    const images = files.filter(
+      (f) =>
+        f.type.startsWith("image/") ||
+        /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(f.name),
+    );
+    if (images.length === 0 || submitting) return;
+    setSubmitting(true);
+    try {
+      const note = attachDraft ? draft.trim() : "";
+      for (let i = 0; i < images.length; i++) {
+        const f = images[i]!;
+        const { dataUrl, mimeType, title } = await readImageFileAsDataURL(f);
+        await onCreateImage({
+          dataBase64: dataUrl,
+          mimeType,
+          title,
+          note: i === 0 ? note : "",
+        });
+      }
+      if (attachDraft && note) setDraft("");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Global paste on the board: supports both screenshots/images AND links.
   const submitRef = useRef(submit);
   submitRef.current = submit;
+  const ingestRef = useRef(ingestImageFiles);
+  ingestRef.current = ingestImageFiles;
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
+      const pastedImages = extractClipboardImages(e.clipboardData);
+      if (pastedImages.length > 0) {
+        e.preventDefault();
+        // If user was typing a caption in the top bar, attach it to the pasted diagram.
+        void ingestRef.current(pastedImages, Boolean(draftRef.current.trim()));
+        return;
+      }
       if (isTypingTarget(e.target)) return;
       const text = e.clipboardData?.getData("text/plain") ?? "";
       if (!findLink(text)) return;
@@ -113,6 +185,7 @@ export function InspirationBoard({
 
   const sourceCounts = useMemo(() => {
     const counts: Record<InspirationSource, number> = {
+      image: 0,
       github: 0,
       x: 0,
       link: 0,
@@ -154,7 +227,19 @@ export function InspirationBoard({
       });
   }, [inspirations, query, sourceFilter, statusFilter, tagFilter]);
 
-  // Each card goes to the shortest column so far: balanced and newest-first.
+  // All visible entries that carry an inspectable image for Lightbox prev/next browsing.
+  const zoomableItems = useMemo(
+    () =>
+      visible.filter(
+        (insp) => Boolean(insp.preview.imageFile || insp.preview.imageUrl),
+      ),
+    [visible],
+  );
+  const lightboxIndex = lightboxId
+    ? zoomableItems.findIndex((i) => i.id === lightboxId)
+    : -1;
+
+  // Balanced masonry columns, newest-first from top.
   const columns = useMemo(() => {
     const cols: Inspiration[][] = Array.from({ length: columnCount }, () => []);
     const weights = new Array<number>(columnCount).fill(0);
@@ -181,9 +266,69 @@ export function InspirationBoard({
     );
 
   return (
-    <main className="flex-1 min-w-0 h-full overflow-y-auto px-5 py-4 space-y-3.5">
+    <main
+      className="relative flex-1 min-w-0 h-full overflow-y-auto px-5 py-4 space-y-3.5"
+      onDragEnter={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        dragDepth.current += 1;
+        setDragActive(true);
+      }}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+      }}
+      onDragLeave={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (dragDepth.current === 0) setDragActive(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        dragDepth.current = 0;
+        setDragActive(false);
+        const files = Array.from(e.dataTransfer.files ?? []);
+        if (files.length > 0) {
+          void ingestImageFiles(files, Boolean(draft.trim()));
+        }
+      }}
+    >
+      {/* Hidden browser fallback file input */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = "";
+          if (files.length > 0) void ingestImageFiles(files, Boolean(draft.trim()));
+        }}
+      />
+
+      {/* Drag-and-drop diagram overlay */}
+      {dragActive && (
+        <div
+          className="fixed inset-4 z-40 rounded-2xl border-2 border-dashed flex flex-col items-center justify-center gap-2 pointer-events-none backdrop-blur-sm animate-fade-slide"
+          style={{
+            background: "color-mix(in srgb, var(--bg-surface) 88%, transparent)",
+            borderColor: "var(--accent-ink)",
+            color: "var(--accent-ink)",
+          }}
+        >
+          <Upload className="w-8 h-8" />
+          <div className="text-sm font-semibold">松开即可收入图解</div>
+          <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
+            支持 PNG / JPG / WebP / GIF / SVG 架构图，自动本地保存并支持大图缩放
+          </div>
+        </div>
+      )}
+
       {/* Capture bar */}
-      <div className="surface-card flex items-center gap-2.5 rounded-2xl pl-3.5 pr-2 py-2 transition-shadow focus-within:border-[var(--accent-ink)] focus-within:ring-2 focus-within:ring-[var(--accent-soft)]">
+      <div className="surface-card flex items-center gap-2 rounded-2xl pl-3.5 pr-2 py-2 transition-shadow focus-within:border-[var(--accent-ink)] focus-within:ring-2 focus-within:ring-[var(--accent-soft)]">
         <Link2
           className="w-4 h-4 shrink-0"
           style={{ color: "var(--accent-ink)" }}
@@ -198,20 +343,32 @@ export function InspirationBoard({
               void submit(draft);
             }
           }}
-          placeholder="粘贴 X / GitHub / 任意网页链接，后面可写备注和 #标签；也可以只写一个想法"
+          placeholder="粘贴链接或直接 ⌘V 贴入架构图/截图（可先写说明和 #标签再粘贴），也支持拖入图片"
           className="flex-1 min-w-0 text-[13px] bg-transparent outline-none placeholder:text-[var(--text-muted)]"
           style={{ color: "var(--text-primary)" }}
         />
         {!draft.trim() && (
           <span
-            className="hidden sm:inline-flex items-center gap-1 text-[11px] shrink-0 mr-0.5"
+            className="hidden lg:inline-flex items-center gap-1 text-[11px] shrink-0 mr-0.5"
             style={{ color: "var(--text-muted)" }}
-            title="在本页面任意位置按 ⌘V 即可自动收藏剪贴板中的链接"
+            title="在本页面任意位置按 ⌘V 可直接粘贴架构图截图或链接"
           >
             <kbd className="kbd">⌘V</kbd>
-            <span>快贴</span>
+            <span>贴图 / 链接</span>
           </span>
         )}
+        <button
+          type="button"
+          onClick={() => {
+            void onPickImages().catch(() => fileInputRef.current?.click());
+          }}
+          disabled={submitting}
+          className="btn btn-sm"
+          title="从本地选择架构图 / 图解图片"
+        >
+          <ImagePlus className="w-3.5 h-3.5" style={{ color: "var(--accent-ink)" }} />
+          <span className="hidden sm:inline">存图解</span>
+        </button>
         <button
           type="button"
           onClick={() => void submit(draft)}
@@ -269,23 +426,25 @@ export function InspirationBoard({
         </div>
 
         <div className="flex items-center gap-2">
-          <div
-            className="segmented"
-            role="group"
-            aria-label="按尝试状态筛选"
-          >
-            {STATUS_OPTIONS.map(({ key, label }) => (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={statusFilter === key}
-                onClick={() => setStatusFilter(key)}
-                className="segmented-item"
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          {sourceFilter !== "image" && (
+            <div
+              className="segmented"
+              role="group"
+              aria-label="按尝试状态筛选"
+            >
+              {STATUS_OPTIONS.map(({ key, label }) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={statusFilter === key}
+                  onClick={() => setStatusFilter(key)}
+                  className="segmented-item"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="search-field w-44">
             <Search
@@ -296,7 +455,7 @@ export function InspirationBoard({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜索灵感…"
+              placeholder="搜索灵感或图解…"
               className="w-full text-xs bg-transparent outline-none placeholder:text-[var(--text-muted)]"
               style={{ color: "var(--text-primary)" }}
             />
@@ -332,19 +491,19 @@ export function InspirationBoard({
               />
             </div>
             {filtering ? (
-              <span>没有符合筛选条件的灵感</span>
+              <span>没有符合筛选条件的灵感或图解</span>
             ) : (
               <>
                 <span
                   className="text-[13.5px] font-semibold"
                   style={{ color: "var(--text-primary)" }}
                 >
-                  把网上看到的有趣项目和玩法收进来
+                  收藏架构设计图、图解与好项目
                 </span>
                 <span className="mt-1.5 inline-flex flex-wrap items-center justify-center gap-1">
-                  <span>复制链接后在这个页面直接按</span>
+                  <span>截屏或复制链接后直接按</span>
                   <kbd className="kbd">⌘V</kbd>
-                  <span>，或粘贴到上方输入框；X 推文和 GitHub 仓库会自动生成内容卡片</span>
+                  <span>，或将图片拖入窗口，支持本地缓存与大图缩放查看</span>
                 </span>
               </>
             )}
@@ -364,6 +523,8 @@ export function InspirationBoard({
                     onDelete={onDelete}
                     onRefresh={onRefresh}
                     onOpen={onOpen}
+                    onZoomImage={(id) => setLightboxId(id)}
+                    onCopyImage={onCopyImage}
                     onPlanTask={onPlanTask}
                     onClickTag={toggleTag}
                   />
@@ -373,6 +534,22 @@ export function InspirationBoard({
           </div>
         )}
       </div>
+
+      {/* Full-screen zoomable diagram Lightbox */}
+      {lightboxIndex >= 0 && (
+        <ImageLightbox
+          items={zoomableItems}
+          index={lightboxIndex}
+          onChangeIndex={(next) => {
+            const target = zoomableItems[next];
+            if (target) setLightboxId(target.id);
+          }}
+          onClose={() => setLightboxId(null)}
+          onCopyImage={onCopyImage}
+          onRevealMedia={onRevealMedia}
+          onOpenLink={onOpen}
+        />
+      )}
     </main>
   );
 }

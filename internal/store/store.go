@@ -1211,6 +1211,14 @@ func normalizeWorkspace(w model.WorkspaceSnapshot, now time.Time) model.Workspac
 			w.Inspirations[i].Tags = []string{}
 		}
 	}
+	if w.Prompts == nil {
+		w.Prompts = []model.Prompt{}
+	}
+	for i := range w.Prompts {
+		if w.Prompts[i].Tags == nil {
+			w.Prompts[i].Tags = []string{}
+		}
+	}
 	if strings.TrimSpace(w.Settings.QuickShortcut) == "" {
 		w.Settings.QuickShortcut = DefaultQuickShortcut
 	}
@@ -1328,6 +1336,7 @@ func seedWorkspace(now time.Time) model.WorkspaceSnapshot {
 			},
 		},
 		Inspirations: []model.Inspiration{},
+		Prompts:      []model.Prompt{},
 		DayMarks:     []model.DayMark{},
 		Settings: model.AppSettings{
 			QuickShortcut: DefaultQuickShortcut,
@@ -1347,6 +1356,7 @@ func cloneSnapshot(s model.WorkspaceSnapshot) model.WorkspaceSnapshot {
 		Notes:        make([]model.QuickNote, len(s.Notes)),
 		TagReminders: make([]model.TagReminder, len(s.TagReminders)),
 		Inspirations: make([]model.Inspiration, len(s.Inspirations)),
+		Prompts:      make([]model.Prompt, len(s.Prompts)),
 		DayMarks:     slices.Clone(s.DayMarks),
 		Settings:     s.Settings,
 		KnownTags:    slices.Clone(s.KnownTags),
@@ -1362,6 +1372,9 @@ func cloneSnapshot(s model.WorkspaceSnapshot) model.WorkspaceSnapshot {
 	}
 	for i, insp := range s.Inspirations {
 		out.Inspirations[i] = cloneInspiration(insp)
+	}
+	for i, pr := range s.Prompts {
+		out.Prompts[i] = clonePrompt(pr)
 	}
 	return out
 }

@@ -125,8 +125,9 @@ type InspirationKind string
 const (
 	InspirationGitHub InspirationKind = "github"
 	InspirationX      InspirationKind = "x"
-	InspirationLink   InspirationKind = "link" // any other web page (OpenGraph)
-	InspirationText   InspirationKind = "text" // an idea without a link
+	InspirationLink   InspirationKind = "link"  // any other web page (OpenGraph)
+	InspirationImage  InspirationKind = "image" // local architecture diagram / visual note
+	InspirationText   InspirationKind = "text"  // an idea without a link
 )
 
 // PreviewState is the lifecycle of a link preview fetch.
@@ -179,6 +180,21 @@ type Inspiration struct {
 	UpdatedAt string          `json:"updatedAt"`
 }
 
+// Prompt is a reusable AI prompt maintained in the personal Prompt Library.
+type Prompt struct {
+	ID          string   `json:"id"`
+	Title       string   `json:"title"`
+	Content     string   `json:"content"`
+	Description string   `json:"description,omitempty"`
+	SourceURL   string   `json:"sourceUrl,omitempty"`
+	Tags        []string `json:"tags"`
+	Pinned      bool     `json:"pinned,omitempty"`
+	UseCount    int      `json:"useCount,omitempty"`
+	LastUsedAt  string   `json:"lastUsedAt,omitempty"` // RFC3339
+	CreatedAt   string   `json:"createdAt"`
+	UpdatedAt   string   `json:"updatedAt"`
+}
+
 // AppSettings stores lightweight personal preferences.
 type AppSettings struct {
 	QuickShortcut string       `json:"quickShortcut"`
@@ -196,6 +212,7 @@ type WorkspaceSnapshot struct {
 	DayMarks     []DayMark      `json:"dayMarks"`
 	TagReminders []TagReminder  `json:"tagReminders"`
 	Inspirations []Inspiration  `json:"inspirations"`
+	Prompts      []Prompt       `json:"prompts"`
 	Settings     AppSettings    `json:"settings"`
 	KnownTags    []string       `json:"knownTags"`
 }
@@ -311,6 +328,49 @@ type UpdateInspirationInput struct {
 	Tags   []string `json:"tags"`
 	Pinned bool     `json:"pinned"`
 	Tried  bool     `json:"tried"`
+}
+
+// CreateImageInspirationInput stores a pasted or dropped diagram/image in the
+// inspiration collection. DataBase64 accepts raw base64 or a data: URL.
+type CreateImageInspirationInput struct {
+	DataBase64 string   `json:"dataBase64"`
+	MimeType   string   `json:"mimeType,omitempty"`
+	Title      string   `json:"title,omitempty"`
+	Note       string   `json:"note,omitempty"`
+	URL        string   `json:"url,omitempty"`
+	Tags       []string `json:"tags,omitempty"`
+}
+
+// ClipboardImageInfo reports whether the system clipboard currently holds an image.
+type ClipboardImageInfo struct {
+	HasImage bool   `json:"hasImage"`
+	FileName string `json:"fileName,omitempty"`
+}
+
+// CreateClipboardImageInput collects the image currently on the clipboard with an optional note.
+type CreateClipboardImageInput struct {
+	Note string   `json:"note,omitempty"`
+	Tags []string `json:"tags,omitempty"`
+}
+
+// CreatePromptInput adds a prompt to the Prompt Library.
+type CreatePromptInput struct {
+	Title       string   `json:"title"`
+	Content     string   `json:"content"`
+	Description string   `json:"description,omitempty"`
+	SourceURL   string   `json:"sourceUrl,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
+}
+
+// UpdatePromptInput edits an existing prompt in the Prompt Library.
+type UpdatePromptInput struct {
+	ID          string   `json:"id"`
+	Title       string   `json:"title"`
+	Content     string   `json:"content"`
+	Description string   `json:"description,omitempty"`
+	SourceURL   string   `json:"sourceUrl,omitempty"`
+	Tags        []string `json:"tags"`
+	Pinned      bool     `json:"pinned"`
 }
 
 // UpsertTagReminderInput creates or updates a tag reminder rule.

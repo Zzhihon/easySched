@@ -13,6 +13,11 @@ export interface AppSettings {
 
 export type BlockLayout = string;
 
+export interface ClipboardImageInfo {
+  hasImage: boolean;
+  fileName?: string;
+}
+
 export type ColorKey = string;
 
 export interface ConvertInspirationInput {
@@ -34,6 +39,20 @@ export interface CreateBlockInput {
   color: ColorKey;
 }
 
+export interface CreateClipboardImageInput {
+  note?: string;
+  tags?: string[];
+}
+
+export interface CreateImageInspirationInput {
+  dataBase64: string;
+  mimeType?: string;
+  title?: string;
+  note?: string;
+  url?: string;
+  tags?: string[];
+}
+
 export interface CreateInspirationInput {
   text: string;
   tags?: string[];
@@ -46,6 +65,14 @@ export interface CreateInspirationResult {
 
 export interface CreateNoteInput {
   content: string;
+  tags?: string[];
+}
+
+export interface CreatePromptInput {
+  title: string;
+  content: string;
+  description?: string;
+  sourceUrl?: string;
   tags?: string[];
 }
 
@@ -123,6 +150,20 @@ export interface ProjectBlock {
   order: number;
   archived?: boolean;
   createdAt: string;
+}
+
+export interface Prompt {
+  id: string;
+  title: string;
+  content: string;
+  description?: string;
+  sourceUrl?: string;
+  tags: string[];
+  pinned?: boolean;
+  useCount?: number;
+  lastUsedAt?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface QuickNote {
@@ -215,6 +256,16 @@ export interface UpdateNoteInput {
   pinned: boolean;
 }
 
+export interface UpdatePromptInput {
+  id: string;
+  title: string;
+  content: string;
+  description?: string;
+  sourceUrl?: string;
+  tags: string[];
+  pinned: boolean;
+}
+
 export interface UpdateStatus {
   currentVersion: string;
   canUpdate: boolean;
@@ -263,6 +314,7 @@ export interface WorkspaceSnapshot {
   dayMarks: DayMark[];
   tagReminders: TagReminder[];
   inspirations: Inspiration[];
+  prompts: Prompt[];
   settings: AppSettings;
   knownTags: string[];
 }
@@ -278,6 +330,11 @@ export const AppService = {
   /** CheckForUpdates opens the update window and checks GitHub Releases for a newer signed version. */
   checkForUpdates: bind<[], void>("AppService.CheckForUpdates", () => []),
   /**
+   * ClipboardImage checks whether the system clipboard currently holds an image
+   * (either screenshot PNG data or a copied image file).
+   */
+  clipboardImage: bind<[], ClipboardImageInfo>("AppService.ClipboardImage", () => []),
+  /**
    * ClipboardLink returns the link on the clipboard when the clipboard holds
    * nothing but one http(s) link that is not collected yet, and "" otherwise.
    * The quick panel offers to collect it.
@@ -290,8 +347,28 @@ export const AppService = {
   convertInspirationToTask: bind<[ConvertInspirationInput], Task>("AppService.ConvertInspirationToTask", (in_: ConvertInspirationInput) => [in_]),
   /** ConvertNoteToTask turns a quick note into a daily task inside a color block. */
   convertNoteToTask: bind<[ConvertNoteInput], Task>("AppService.ConvertNoteToTask", (in_: ConvertNoteInput) => [in_]),
+  /**
+   * CopyInspirationImage puts an inspiration's cached diagram image onto the
+   * system clipboard so it can be pasted directly into docs, slides or chats.
+   */
+  copyInspirationImage: bind<[string], void>("AppService.CopyInspirationImage", (id: string) => [id]),
+  /**
+   * CopyPrompt copies renderedText (or the raw prompt content when empty) to the
+   * system clipboard and increments the prompt's usage counter.
+   */
+  copyPrompt: bind<[string, string], Prompt>("AppService.CopyPrompt", (id: string, renderedText: string) => [id, renderedText]),
   /** CreateBlock creates a new color-coded project/topic block. */
   createBlock: bind<[CreateBlockInput], ProjectBlock>("AppService.CreateBlock", (in_: CreateBlockInput) => [in_]),
+  /**
+   * CreateImageInspiration saves a pasted or dropped diagram/image to local media
+   * storage and adds it to the inspiration collection.
+   */
+  createImageInspiration: bind<[CreateImageInspirationInput], Inspiration>("AppService.CreateImageInspiration", (in_: CreateImageInspirationInput) => [in_]),
+  /**
+   * CreateImageInspirationFromClipboard reads the image on the system clipboard
+   * and saves it as a diagram inspiration with an optional note and #tags.
+   */
+  createImageInspirationFromClipboard: bind<[CreateClipboardImageInput], Inspiration>("AppService.CreateImageInspirationFromClipboard", (in_: CreateClipboardImageInput) => [in_]),
   /**
    * CreateInspiration collects a link (with an optional note and #tags) or a plain
    * idea into the inspiration collection, then fetches its content card in the background.
@@ -299,6 +376,8 @@ export const AppService = {
   createInspiration: bind<[CreateInspirationInput], CreateInspirationResult>("AppService.CreateInspiration", (in_: CreateInspirationInput) => [in_]),
   /** CreateNote adds a quick capture entry to the scratchpad ("随手记"). */
   createNote: bind<[CreateNoteInput], QuickNote>("AppService.CreateNote", (in_: CreateNoteInput) => [in_]),
+  /** CreatePrompt adds a new reusable prompt to the Prompt Library. */
+  createPrompt: bind<[CreatePromptInput], Prompt>("AppService.CreatePrompt", (in_: CreatePromptInput) => [in_]),
   /** CreateTask creates a daily task inside a color block. */
   createTask: bind<[CreateTaskInput], Task>("AppService.CreateTask", (in_: CreateTaskInput) => [in_]),
   /** DeleteBlock removes a color block and optionally moves its tasks to another block. */
@@ -309,6 +388,8 @@ export const AppService = {
   deleteInspiration: bind<[string], void>("AppService.DeleteInspiration", (id: string) => [id]),
   /** DeleteNote deletes a quick note. */
   deleteNote: bind<[string], void>("AppService.DeleteNote", (noteID: string) => [noteID]),
+  /** DeletePrompt removes a prompt by ID. */
+  deletePrompt: bind<[string], void>("AppService.DeletePrompt", (id: string) => [id]),
   /** DeleteTagReminder removes a tag reminder rule. */
   deleteTagReminder: bind<[string], void>("AppService.DeleteTagReminder", (id: string) => [id]),
   /** DeleteTask deletes a task. */
@@ -329,6 +410,11 @@ export const AppService = {
   openExternalLink: bind<[string], void>("AppService.OpenExternalLink", (rawURL: string) => [rawURL]),
   /** OpenMainWindow brings the main workspace window to front. */
   openMainWindow: bind<[], void>("AppService.OpenMainWindow", () => []),
+  /**
+   * PickImageInspirations opens a native file chooser to import one or more local
+   * architecture diagrams / images into the inspiration collection.
+   */
+  pickImageInspirations: bind<[], Inspiration[]>("AppService.PickImageInspirations", () => []),
   /** RefreshInspiration fetches an inspiration's content card again (latest stars, or a retry). */
   refreshInspiration: bind<[string], Inspiration>("AppService.RefreshInspiration", (id: string) => [id]),
   /** ReorderBlocks updates project block order. */
@@ -337,6 +423,8 @@ export const AppService = {
   returnTaskToOrigin: bind<[string], Task>("AppService.ReturnTaskToOrigin", (taskID: string) => [taskID]),
   /** RevealDataFile opens the local data.json file in Finder / Explorer. */
   revealDataFile: bind<[], void>("AppService.RevealDataFile", () => []),
+  /** RevealInspirationMedia shows an inspiration's cached local image in Finder. */
+  revealInspirationMedia: bind<[string], void>("AppService.RevealInspirationMedia", (id: string) => [id]),
   /** RolloverAllOverdue moves all unfinished tasks from any earlier date into toDate. */
   rolloverAllOverdue: bind<[string], number>("AppService.RolloverAllOverdue", (toDate: string) => [toDate]),
   /** SetAutomaticUpdateChecks turns the background update check (after launch, then daily) on or off. */
@@ -352,6 +440,8 @@ export const AppService = {
   testTagReminder: bind<[string], ReminderNotification>("AppService.TestTagReminder", (ruleID: string) => [ruleID]),
   /** TogglePinNote pins or unpins a quick note. */
   togglePinNote: bind<[string], QuickNote>("AppService.TogglePinNote", (noteID: string) => [noteID]),
+  /** TogglePinPrompt pins or unpins a prompt. */
+  togglePinPrompt: bind<[string], Prompt>("AppService.TogglePinPrompt", (id: string) => [id]),
   /** ToggleTagReminder enables or disables a tag reminder rule. */
   toggleTagReminder: bind<[string, boolean], TagReminder>("AppService.ToggleTagReminder", (id: string, enabled: boolean) => [id, enabled]),
   /** ToggleTask toggles a task's completion status. */
@@ -364,6 +454,8 @@ export const AppService = {
   updateInspiration: bind<[UpdateInspirationInput], Inspiration>("AppService.UpdateInspiration", (in_: UpdateInspirationInput) => [in_]),
   /** UpdateNote updates a quick note. */
   updateNote: bind<[UpdateNoteInput], QuickNote>("AppService.UpdateNote", (in_: UpdateNoteInput) => [in_]),
+  /** UpdatePrompt edits an existing prompt. */
+  updatePrompt: bind<[UpdatePromptInput], Prompt>("AppService.UpdatePrompt", (in_: UpdatePromptInput) => [in_]),
   /** UpdateQuickShortcut changes and re-registers the global floating capture shortcut. */
   updateQuickShortcut: bind<[string], SystemStatus>("AppService.UpdateQuickShortcut", (shortcut: string) => [shortcut]),
   /**

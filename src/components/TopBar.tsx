@@ -9,15 +9,17 @@ import {
   Plus,
   Sparkles,
   Sun,
+  Terminal,
 } from "lucide-react";
 import { formatShortcutDisplay } from "../lib/dates";
 
-type MainView = "tasks" | "calendar" | "inspirations";
+export type MainView = "tasks" | "calendar" | "inspirations" | "prompts";
 
 const VIEW_TABS: { key: MainView; label: string; Icon: typeof ListTodo }[] = [
   { key: "tasks", label: "任务", Icon: ListTodo },
   { key: "calendar", label: "日历", Icon: CalendarDays },
   { key: "inspirations", label: "灵感集", Icon: Lightbulb },
+  { key: "prompts", label: "Prompt", Icon: Terminal },
 ];
 
 /**
@@ -28,10 +30,12 @@ function SectionTabs({
   view,
   onChangeView,
   inspirationCount,
+  promptCount,
 }: {
   view: MainView;
   onChangeView: (view: MainView) => void;
   inspirationCount: number;
+  promptCount: number;
 }) {
   const tabRefs = useRef(new Map<MainView, HTMLButtonElement>());
   const [thumb, setThumb] = useState<{ left: number; width: number } | null>(
@@ -42,7 +46,7 @@ function SectionTabs({
   useLayoutEffect(() => {
     const el = tabRefs.current.get(view);
     if (el) setThumb({ left: el.offsetLeft, width: el.offsetWidth });
-  }, [view, inspirationCount]);
+  }, [view, inspirationCount, promptCount]);
 
   return (
     <div
@@ -69,6 +73,12 @@ function SectionTabs({
       )}
       {VIEW_TABS.map(({ key, label, Icon }) => {
         const active = view === key;
+        const count =
+          key === "inspirations"
+            ? inspirationCount
+            : key === "prompts"
+              ? promptCount
+              : 0;
         return (
           <button
             key={key}
@@ -92,7 +102,7 @@ function SectionTabs({
               style={{ color: active ? "var(--accent-ink)" : "currentColor" }}
             />
             <span>{label}</span>
-            {key === "inspirations" && inspirationCount > 0 && (
+            {count > 0 && (
               <span
                 className="count-badge"
                 style={
@@ -104,7 +114,7 @@ function SectionTabs({
                       }
                 }
               >
-                {inspirationCount}
+                {count}
               </span>
             )}
           </button>
@@ -118,12 +128,14 @@ interface TopBarProps {
   view: MainView;
   onChangeView: (view: MainView) => void;
   inspirationCount: number;
+  promptCount: number;
   activeReminderCount: number;
   hasUpdate?: boolean;
   quickShortcut: string;
   themeMode: string;
   onCycleTheme: () => void;
   onOpenNewBlock: () => void;
+  onOpenNewPrompt: () => void;
   onOpenReminders: () => void;
   onSummonQuickPanel: () => void;
 }
@@ -132,12 +144,14 @@ export function TopBar({
   view,
   onChangeView,
   inspirationCount,
+  promptCount,
   activeReminderCount,
   hasUpdate,
   quickShortcut,
   themeMode,
   onCycleTheme,
   onOpenNewBlock,
+  onOpenNewPrompt,
   onOpenReminders,
   onSummonQuickPanel,
 }: TopBarProps) {
@@ -149,6 +163,8 @@ export function TopBar({
       : themeMode === "light"
         ? "浅色模式（点击切换）"
         : "跟随系统外观（点击切换）";
+
+  const hasPrimaryAction = view === "tasks" || view === "prompts";
 
   return (
     <header
@@ -164,22 +180,33 @@ export function TopBar({
           view={view}
           onChangeView={onChangeView}
           inspirationCount={inspirationCount}
+          promptCount={promptCount}
         />
       </div>
 
-      {/* Right: the view's one filled action, then quiet global actions. The
-          quiet ones sit at the edge so they do not move between sections. */}
+      {/* Right: the view's one filled action, then quiet global actions. */}
       <div className="titlebar-nodrag flex items-center gap-1">
-        {view === "tasks" && (
+        {hasPrimaryAction && (
           <>
-            <button
-              type="button"
-              onClick={onOpenNewBlock}
-              className="btn btn-primary"
-            >
-              <Plus className="w-3.5 h-3.5" strokeWidth={2.4} />
-              <span>新建色块</span>
-            </button>
+            {view === "tasks" ? (
+              <button
+                type="button"
+                onClick={onOpenNewBlock}
+                className="btn btn-primary"
+              >
+                <Plus className="w-3.5 h-3.5" strokeWidth={2.4} />
+                <span>新建色块</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenNewPrompt}
+                className="btn btn-primary"
+              >
+                <Plus className="w-3.5 h-3.5" strokeWidth={2.4} />
+                <span>新建 Prompt</span>
+              </button>
+            )}
             <span
               className="mx-1.5 h-4 w-px"
               style={{ background: "var(--border-hairline)" }}

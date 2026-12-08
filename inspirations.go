@@ -1,8 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	"image/png"
 	"log"
 	"net/http"
 	"os"
@@ -13,6 +19,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/netproxy"
+	"github.com/egoist/mygo/transfer"
 
 	"schednautix/internal/linkpreview"
 	"schednautix/internal/model"
@@ -57,7 +64,7 @@ func (s *inspirationService) refresh(id string) (model.Inspiration, error) {
 	if !ok {
 		return model.Inspiration{}, errors.New("未找到对应灵感")
 	}
-	if insp.URL == "" {
+	if insp.Kind == model.InspirationImage || insp.URL == "" {
 		return insp, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), previewFetchTimeout)
@@ -97,7 +104,7 @@ func (s *inspirationService) refresh(id string) (model.Inspiration, error) {
 }
 
 // releaseMedia deletes a preview's cached images unless another inspiration
-// still shows them (posts of one author share an avatar).
+// still shows them (posts of one author share an avatar, or duplicate images).
 func (s *inspirationService) releaseMedia(p model.LinkPreview) {
 	files := []string{p.ImageFile, p.AvatarFile}
 	for _, insp := range s.store.Snapshot().Inspirations {
@@ -112,7 +119,7 @@ func (s *inspirationService) releaseMedia(p model.LinkPreview) {
 // failed on, such as links collected offline.
 func (s *inspirationService) resumePending() {
 	for _, insp := range s.store.Snapshot().Inspirations {
-		if insp.URL != "" && insp.Preview.State != model.PreviewReady {
+		if insp.Kind != model.InspirationImage && insp.URL != "" && insp.Preview.State != model.PreviewReady {
 			if _, err := s.refresh(insp.ID); err != nil {
 				log.Printf("inspiration %s: preview: %v", insp.ID, err)
 			}
@@ -149,6 +156,196 @@ func (a *AppService) CreateInspiration(in model.CreateInspirationInput) (model.C
 		}()
 	}
 	return model.CreateInspirationResult{Inspiration: insp, Duplicate: duplicate}, nil
+}
+
+// CreateImageInspiration saves a pasted or dropped diagram/image to local media
+// storage and adds it to the inspiration collection.
+func (a *AppService) CreateImageInspiration(in model.CreateImageInspirationInput) (model.Inspiration, error) {
+	svc, err := a.requireInspirations()
+	if err != nil {
+		return model.Inspiration{}, err
+	}
+	raw, mimeType, err := decodeBase64Image(in.DataBase64, in.MimeType)
+	if err != nil {
+		return model.Inspiration{}, err
+	}
+	file, err := svc.media.SaveBytes(raw, mimeType)
+	if err != nil {
+		return model.Inspiration{}, err
+	}
+	insp, err := svc.store.CreateImageInspiration(file, in.Title, in.Note, in.URL, in.Tags)
+	if err != nil {
+		svc.releaseMedia(model.LinkPreview{ImageFile: file})
+		return model.Inspiration{}, err
+	}
+	return insp, nil
+}
+
+// PickImageInspirations opens a native file chooser to import one or more local
+// architecture diagrams / images into the inspiration collection.
+func (a *AppService) PickImageInspirations(ctx context.Context) ([]model.Inspiration, error) {
+	svc, err := a.requireInspirations()
+	if err != nil {
+		return nil, err
+	}
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		Parent:      mygo.CallerWindow(ctx),
+		Title:       "选择架构图或图解图片",
+		ButtonLabel: "收入图解",
+		Multiple:    true,
+		Filters: []mygo.FileFilter{{
+			Name:       "图片文件",
+			Extensions: []string{"png", "jpg", "jpeg", "webp", "gif", "svg", "avif"},
+		}},
+	})
+	if err != nil || len(paths) == 0 {
+		return []model.Inspiration{}, err
+	}
+	created := make([]model.Inspiration, 0, len(paths))
+	for _, p := range paths {
+		file, saveErr := svc.media.SaveFile(p)
+		if saveErr != nil {
+			return created, saveErr
+		}
+		base := filepath.Base(p)
+		title := strings.TrimSuffix(base, filepath.Ext(base))
+		insp, createErr := svc.store.CreateImageInspiration(file, title, "", "", nil)
+		if createErr != nil {
+			svc.releaseMedia(model.LinkPreview{ImageFile: file})
+			return created, createErr
+		}
+		created = append(created, insp)
+	}
+	return created, nil
+}
+
+// ClipboardImage checks whether the system clipboard currently holds an image
+// (either screenshot PNG data or a copied image file).
+func (a *AppService) ClipboardImage() model.ClipboardImageInfo {
+	if _, err := a.requireInspirations(); err != nil {
+		return model.ClipboardImageInfo{}
+	}
+	formats := mygo.Clipboard.Formats()
+	if slices.Contains(formats, transfer.FileList) || slices.Contains(formats, transfer.URIList) {
+		if files, err := mygo.Clipboard.ReadFiles(); err == nil {
+			for _, f := range files {
+				if linkpreview.IsSupportedImageExt(f) {
+					return model.ClipboardImageInfo{
+						HasImage: true,
+						FileName: filepath.Base(f),
+					}
+				}
+			}
+		}
+	}
+	if slices.Contains(formats, transfer.PNG) {
+		return model.ClipboardImageInfo{HasImage: true}
+	}
+	return model.ClipboardImageInfo{}
+}
+
+// CreateImageInspirationFromClipboard reads the image on the system clipboard
+// and saves it as a diagram inspiration with an optional note and #tags.
+func (a *AppService) CreateImageInspirationFromClipboard(in model.CreateClipboardImageInput) (model.Inspiration, error) {
+	svc, err := a.requireInspirations()
+	if err != nil {
+		return model.Inspiration{}, err
+	}
+	formats := mygo.Clipboard.Formats()
+	if slices.Contains(formats, transfer.FileList) || slices.Contains(formats, transfer.URIList) {
+		if files, fileErr := mygo.Clipboard.ReadFiles(); fileErr == nil {
+			for _, f := range files {
+				if linkpreview.IsSupportedImageExt(f) {
+					saved, saveErr := svc.media.SaveFile(f)
+					if saveErr != nil {
+						return model.Inspiration{}, saveErr
+					}
+					base := filepath.Base(f)
+					title := strings.TrimSuffix(base, filepath.Ext(base))
+					insp, createErr := svc.store.CreateImageInspiration(saved, title, in.Note, "", in.Tags)
+					if createErr != nil {
+						svc.releaseMedia(model.LinkPreview{ImageFile: saved})
+						return model.Inspiration{}, createErr
+					}
+					return insp, nil
+				}
+			}
+		}
+	}
+	if slices.Contains(formats, transfer.PNG) {
+		data, readErr := mygo.Clipboard.ReadFormat(transfer.PNG)
+		if readErr != nil {
+			return model.Inspiration{}, readErr
+		}
+		saved, saveErr := svc.media.SaveBytes(data, "image/png")
+		if saveErr != nil {
+			return model.Inspiration{}, saveErr
+		}
+		insp, createErr := svc.store.CreateImageInspiration(saved, "", in.Note, "", in.Tags)
+		if createErr != nil {
+			svc.releaseMedia(model.LinkPreview{ImageFile: saved})
+			return model.Inspiration{}, createErr
+		}
+		return insp, nil
+	}
+	return model.Inspiration{}, errors.New("剪贴板里当前没有图片")
+}
+
+// CopyInspirationImage puts an inspiration's cached diagram image onto the
+// system clipboard so it can be pasted directly into docs, slides or chats.
+func (a *AppService) CopyInspirationImage(id string) error {
+	svc, err := a.requireInspirations()
+	if err != nil {
+		return err
+	}
+	insp, ok := svc.store.Inspiration(id)
+	if !ok {
+		return errors.New("未找到对应灵感")
+	}
+	fullPath, ok := svc.media.Path(insp.Preview.ImageFile)
+	if !ok {
+		return errors.New("本地图片文件不存在")
+	}
+	ext := strings.ToLower(filepath.Ext(fullPath))
+	raw, err := os.ReadFile(fullPath)
+	if err != nil {
+		return err
+	}
+	var pngBytes []byte
+	switch ext {
+	case ".png":
+		pngBytes = raw
+	case ".jpg", ".jpeg", ".gif":
+		if img, _, decErr := image.Decode(bytes.NewReader(raw)); decErr == nil {
+			var buf bytes.Buffer
+			if encErr := png.Encode(&buf, img); encErr == nil {
+				pngBytes = buf.Bytes()
+			}
+		}
+	}
+	if len(pngBytes) > 0 {
+		item := transfer.NewItem(transfer.Bytes(transfer.PNG, pngBytes))
+		return mygo.Clipboard.Write(transfer.New(item))
+	}
+	return mygo.Clipboard.WriteFiles(fullPath)
+}
+
+// RevealInspirationMedia shows an inspiration's cached local image in Finder.
+func (a *AppService) RevealInspirationMedia(id string) error {
+	svc, err := a.requireInspirations()
+	if err != nil {
+		return err
+	}
+	insp, ok := svc.store.Inspiration(id)
+	if !ok {
+		return errors.New("未找到对应灵感")
+	}
+	fullPath, ok := svc.media.Path(insp.Preview.ImageFile)
+	if !ok {
+		return errors.New("本地图片文件不存在")
+	}
+	mygo.Shell.ShowItemInFolder(fullPath)
+	return nil
 }
 
 // UpdateInspiration edits an inspiration's note, tags, pin and tried state.
@@ -227,6 +424,30 @@ func (a *AppService) ClipboardLink() string {
 		}
 	}
 	return target.URL
+}
+
+func decodeBase64Image(raw string, mimeHint string) ([]byte, string, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return nil, "", errors.New("图片数据为空")
+	}
+	mimeType := strings.TrimSpace(mimeHint)
+	if strings.HasPrefix(s, "data:") {
+		if meta, payload, ok := strings.Cut(s[len("data:"):], ","); ok {
+			if semi, _, _ := strings.Cut(meta, ";"); semi != "" && mimeType == "" {
+				mimeType = semi
+			}
+			s = payload
+		}
+	}
+	decoded, err := base64.StdEncoding.DecodeString(s)
+	if err != nil {
+		decoded, err = base64.RawStdEncoding.DecodeString(s)
+		if err != nil {
+			return nil, "", errors.New("图片数据解码失败")
+		}
+	}
+	return decoded, mimeType, nil
 }
 
 func mediaDirFor(userDataDir string) string {

@@ -1,16 +1,22 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   Clock,
   ExternalLink,
+  ImagePlus,
   Lightbulb,
   Link2,
-  NotebookPen,
   ListTodo,
+  NotebookPen,
   SendHorizontal,
+  Terminal,
   X,
 } from "lucide-react";
-import type { ProjectBlock, WorkspaceSnapshot } from "../mygo";
+import type {
+  ClipboardImageInfo,
+  ProjectBlock,
+  WorkspaceSnapshot,
+} from "../mygo";
 import {
   AppService,
   createBrowserPreviewSnapshot,
@@ -19,9 +25,14 @@ import {
 } from "../lib/bridge";
 import { getPalette } from "../lib/colors";
 import { todayKey } from "../lib/dates";
-import { displayURL, findLink } from "../lib/inspirations";
+import {
+  displayURL,
+  extractClipboardImages,
+  findLink,
+  readImageFileAsDataURL,
+} from "../lib/inspirations";
 
-type CaptureMode = "note" | "task" | "inspiration";
+type CaptureMode = "note" | "task" | "inspiration" | "prompt";
 
 const MODES: {
   key: CaptureMode;
@@ -48,16 +59,34 @@ const MODES: {
     key: "inspiration",
     label: "灵感",
     Icon: Lightbulb,
-    placeholder: "粘贴 X / GitHub / 网页链接，后面可写备注和 #标签（Enter 收藏）",
+    placeholder: "粘贴链接或直接 ⌘V 贴入架构图，可写备注与 #标签（Enter 收藏）",
     submitLabel: "收入灵感集",
   },
+  {
+    key: "prompt",
+    label: "Prompt",
+    Icon: Terminal,
+    placeholder: "粘贴或输入优质 Prompt 正文，支持 {{变量}} 占位符（⌘↵ 保存）",
+    submitLabel: "收入 Prompt 库",
+  },
 ];
+
+interface StagedImage {
+  dataUrl: string;
+  mimeType: string;
+  title: string;
+}
 
 export function QuickPanel() {
   const [workspace, setWorkspace] = useState<WorkspaceSnapshot | null>(null);
   const [mode, setMode] = useState<CaptureMode>("note");
-  // A link waiting on the clipboard that is not collected yet.
+  // Waiting link or image on the system clipboard.
   const [clipboardLink, setClipboardLink] = useState("");
+  const [clipboardImage, setClipboardImage] = useState<ClipboardImageInfo>({
+    hasImage: false,
+  });
+  const [stagedImage, setStagedImage] = useState<StagedImage | null>(null);
+  const [promptTitle, setPromptTitle] = useState("");
   const [text, setText] = useState("");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [selectedBlockId, setSelectedBlockId] = useState<string>("");
@@ -90,6 +119,9 @@ export function QuickPanel() {
     const sniffClipboard = () => {
       AppService.clipboardLink().then(setClipboardLink, () =>
         setClipboardLink(""),
+      );
+      AppService.clipboardImage().then(setClipboardImage, () =>
+        setClipboardImage({ hasImage: false }),
       );
     };
     sniffClipboard();
@@ -133,10 +165,61 @@ export function QuickPanel() {
     }
   };
 
+  const finishSave = () => {
+    setText("");
+    setPromptTitle("");
+    setStagedImage(null);
+    setSelectedTags([]);
+    setReminderTime("");
+    setSavedFlash(true);
+    window.setTimeout(() => {
+      setSavedFlash(false);
+      hidePanel();
+    }, 260);
+  };
+
+  const handleCollectClipboardImage = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      if (inDesktopRuntime()) {
+        await AppService.createImageInspirationFromClipboard({
+          note: text.trim(),
+          tags: selectedTags,
+        });
+        setClipboardImage({ hasImage: false });
+      }
+      finishSave();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleSubmit = async (collectLink = "") => {
-    // Collecting the clipboard link takes what is typed as its note.
+    if (submitting) return;
+
+    // Pasted diagram image takes priority when staged.
+    if (stagedImage && !collectLink) {
+      setSubmitting(true);
+      try {
+        if (inDesktopRuntime()) {
+          await AppService.createImageInspiration({
+            dataBase64: stagedImage.dataUrl,
+            mimeType: stagedImage.mimeType,
+            title: stagedImage.title,
+            note: text.trim(),
+            tags: selectedTags,
+          });
+        }
+        finishSave();
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     const trimmed = `${collectLink} ${text}`.trim();
-    if (!trimmed || submitting) return;
+    if (!trimmed) return;
     setSubmitting(true);
     try {
       if (inDesktopRuntime()) {
@@ -146,6 +229,12 @@ export function QuickPanel() {
             tags: selectedTags,
           });
           setClipboardLink("");
+        } else if (mode === "prompt") {
+          await AppService.createPrompt({
+            title: promptTitle.trim(),
+            content: trimmed,
+            tags: selectedTags,
+          });
         } else if (mode === "note") {
           await AppService.createNote({
             content: trimmed,
@@ -161,14 +250,7 @@ export function QuickPanel() {
           });
         }
       }
-      setText("");
-      setSelectedTags([]);
-      setReminderTime("");
-      setSavedFlash(true);
-      window.setTimeout(() => {
-        setSavedFlash(false);
-        hidePanel();
-      }, 260);
+      finishSave();
     } finally {
       setSubmitting(false);
     }
@@ -184,7 +266,22 @@ export function QuickPanel() {
   const blocks: ProjectBlock[] = [...(workspace?.blocks ?? [])].sort(
     (a, b) => a.order - b.order,
   );
-  const knownTags = workspace?.knownTags ?? [];
+
+  // Suggest prompt-specific tags in prompt mode; workspace known tags elsewhere.
+  const suggestedTags = useMemo(() => {
+    if (mode === "prompt") {
+      const seen = new Map<string, string>();
+      for (const p of workspace?.prompts ?? []) {
+        for (const t of p.tags) {
+          if (!seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t);
+        }
+      }
+      if (seen.size > 0) return [...seen.values()];
+    }
+    return workspace?.knownTags ?? [];
+  }, [mode, workspace?.prompts, workspace?.knownTags]);
+
+  const canSubmit = Boolean(stagedImage || text.trim()) && !submitting;
 
   return (
     <div
@@ -201,9 +298,9 @@ export function QuickPanel() {
         }
       }}
     >
-      {/* Compact draggable header (Raycast-inspired command bar chrome) */}
+      {/* Compact draggable header */}
       <div
-        className="px-4 py-2.5 border-b flex items-center justify-between gap-2"
+        className="px-3.5 py-2 border-b flex items-center justify-between gap-2"
         style={{
           borderColor: "var(--border-hairline)",
           ["--app-region" as string]: "drag",
@@ -227,7 +324,7 @@ export function QuickPanel() {
                   setMode(key);
                   inputRef.current?.focus();
                 }}
-                className="segmented-item !h-[26px] !px-2.5"
+                className="segmented-item !h-[26px] !px-2"
               >
                 <Icon
                   className="w-3.5 h-3.5"
@@ -242,16 +339,15 @@ export function QuickPanel() {
         </div>
 
         <div
-          className="flex items-center gap-2 text-[11px]"
+          className="flex items-center gap-1.5 text-[11px] shrink-0"
           style={{
             color: "var(--text-muted)",
             ["--app-region" as string]: "no-drag",
           }}
         >
-          <span className="inline-flex items-center gap-1">
-            <kbd className="kbd">Esc</kbd>
-            <span>收起</span>
-          </span>
+          <kbd className="kbd" title="按 Esc 收起">
+            Esc
+          </kbd>
           <button
             type="button"
             onClick={() => {
@@ -270,13 +366,47 @@ export function QuickPanel() {
       </div>
 
       {/* Main Capture Input */}
-      <div className="flex-1 px-4 pt-3.5 pb-2 flex flex-col">
+      <div className="flex-1 min-h-0 px-4 pt-3 pb-2 flex flex-col">
+        {mode === "prompt" && (
+          <input
+            type="text"
+            value={promptTitle}
+            onChange={(e) => setPromptTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Enter") {
+                e.preventDefault();
+                inputRef.current?.focus();
+              } else if (e.key === "Tab" && !e.shiftKey) {
+                e.preventDefault();
+                setMode("note");
+              }
+            }}
+            placeholder="Prompt 标题（可选，留空自动取正文首行）"
+            className="mb-1.5 pb-1.5 border-b text-[13px] font-semibold bg-transparent outline-none placeholder:font-normal placeholder:text-[var(--text-muted)]"
+            style={{
+              borderColor: "var(--border-hairline)",
+              color: "var(--text-primary)",
+            }}
+          />
+        )}
+
         <textarea
           ref={inputRef}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
+            if (mode === "prompt") {
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                void handleSubmit();
+              } else if (e.key === "Tab" && !e.shiftKey) {
+                e.preventDefault();
+                setMode("note");
+              }
+              return;
+            }
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               void handleSubmit();
@@ -289,6 +419,16 @@ export function QuickPanel() {
             }
           }}
           onPaste={(e) => {
+            const pastedImages = extractClipboardImages(e.clipboardData);
+            if (pastedImages.length > 0) {
+              e.preventDefault();
+              setMode("inspiration");
+              void readImageFileAsDataURL(pastedImages[0]!).then(
+                setStagedImage,
+                () => {},
+              );
+              return;
+            }
             // A link pasted into an empty note is most likely an inspiration.
             if (
               mode === "note" &&
@@ -299,12 +439,49 @@ export function QuickPanel() {
             }
           }}
           autoFocus
-          placeholder={activeMode.placeholder}
-          className="flex-1 w-full text-[14.5px] leading-relaxed bg-transparent outline-none resize-none placeholder:text-[var(--text-muted)]"
+          placeholder={
+            stagedImage
+              ? "为这张架构图写一句备注或 #标签（也可直接回车保存）"
+              : activeMode.placeholder
+          }
+          className="flex-1 min-h-0 w-full text-[14px] leading-relaxed bg-transparent outline-none resize-none placeholder:text-[var(--text-muted)]"
           style={{ color: "var(--text-primary)" }}
         />
 
-        {/* Context strip: Block selector (task mode) OR Tag chips (note/inspiration mode) */}
+        {/* Staged pasted image preview chip */}
+        {stagedImage && (
+          <div
+            className="mt-1.5 inline-flex items-center gap-2 self-start p-1 pr-2 rounded-xl border animate-fade-slide"
+            style={{
+              background: "var(--bg-subtle)",
+              borderColor: "var(--border-hairline)",
+            }}
+          >
+            <img
+              src={stagedImage.dataUrl}
+              alt="待保存图解"
+              className="w-8 h-8 rounded-lg object-cover bg-white"
+            />
+            <span
+              className="text-[11.5px] font-medium max-w-[200px] truncate"
+              style={{ color: "var(--text-primary)" }}
+            >
+              {stagedImage.title || "已粘贴剪贴板图片"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setStagedImage(null)}
+              className="p-0.5 rounded hover:bg-[var(--bg-hover)] cursor-pointer"
+              style={{ color: "var(--text-muted)" }}
+              title="移除图片"
+              aria-label="移除已粘贴的图片"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+
+        {/* Context strip: Block selector (task mode) OR Tag chips (other modes) */}
         {mode === "task" ? (
           <div className="pt-2 flex items-center justify-between gap-2">
             <div className="min-w-0 flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 pr-3 [mask-image:linear-gradient(to_right,black_calc(100%-16px),transparent)]">
@@ -383,9 +560,9 @@ export function QuickPanel() {
             </div>
           </div>
         ) : (
-          knownTags.length > 0 && (
-            <div className="pt-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-              {knownTags.slice(0, 8).map((tag) => {
+          suggestedTags.length > 0 && (
+            <div className="pt-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 pr-3 [mask-image:linear-gradient(to_right,black_calc(100%-16px),transparent)]">
+              {suggestedTags.slice(0, 8).map((tag) => {
                 const active = selectedTags.includes(tag);
                 return (
                   <button
@@ -393,7 +570,7 @@ export function QuickPanel() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => toggleTag(tag)}
-                    className="chip !h-[22px] !text-[11px]"
+                    className="chip shrink-0 !h-[22px] !text-[11px]"
                   >
                     #{tag}
                   </button>
@@ -406,13 +583,35 @@ export function QuickPanel() {
 
       {/* Footer */}
       <div
-        className="px-4 py-2.5 border-t flex items-center justify-between gap-2"
+        className="px-4 py-2 border-t flex items-center justify-between gap-2"
         style={{
           borderColor: "var(--border-hairline)",
           background: "var(--bg-sidebar)",
         }}
       >
-        {clipboardLink && !savedFlash ? (
+        {clipboardImage.hasImage && !stagedImage && !savedFlash ? (
+          <button
+            type="button"
+            onClick={() => void handleCollectClipboardImage()}
+            disabled={submitting}
+            className="min-w-0 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-[11px] font-medium border cursor-pointer transition-opacity hover:opacity-85"
+            style={{
+              background: "var(--accent-soft)",
+              borderColor:
+                "color-mix(in srgb, var(--accent-ink) 28%, transparent)",
+              color: "var(--accent-ink)",
+            }}
+            title="把剪贴板里的图片收入灵感集「图解」（已输入的文字会作为说明）"
+          >
+            <ImagePlus className="w-3.5 h-3.5 shrink-0" />
+            <span className="shrink-0">收藏剪贴板图片</span>
+            {clipboardImage.fileName && (
+              <span className="truncate opacity-75">
+                {clipboardImage.fileName}
+              </span>
+            )}
+          </button>
+        ) : clipboardLink && !stagedImage && !savedFlash ? (
           <button
             type="button"
             onClick={() => void handleSubmit(clipboardLink)}
@@ -420,7 +619,8 @@ export function QuickPanel() {
             className="min-w-0 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-[11px] font-medium border cursor-pointer transition-opacity hover:opacity-85"
             style={{
               background: "var(--accent-soft)",
-              borderColor: "color-mix(in srgb, var(--accent-ink) 28%, transparent)",
+              borderColor:
+                "color-mix(in srgb, var(--accent-ink) 28%, transparent)",
               color: "var(--accent-ink)",
             }}
             title={`把剪贴板里的链接收入灵感集（已输入的文字作为备注）\n${clipboardLink}`}
@@ -439,7 +639,14 @@ export function QuickPanel() {
             <kbd className="kbd">Tab</kbd>
             <span>切换模式</span>
             <span className="opacity-45">·</span>
-            <span>支持 #标签</span>
+            {mode === "prompt" ? (
+              <>
+                <kbd className="kbd">⌘↵</kbd>
+                <span>保存</span>
+              </>
+            ) : (
+              <span>支持 #标签与 ⌘V 贴图</span>
+            )}
           </span>
         )}
 
@@ -452,17 +659,25 @@ export function QuickPanel() {
             }}
           >
             <Check className="w-3.5 h-3.5" />
-            <span>{mode === "inspiration" ? "已收藏" : "已记录"}</span>
+            <span>
+              {stagedImage
+                ? "已收图解"
+                : mode === "inspiration"
+                  ? "已收藏"
+                  : mode === "prompt"
+                    ? "已存 Prompt"
+                    : "已记录"}
+            </span>
           </span>
         ) : (
           <button
             type="button"
-            disabled={!text.trim() || submitting}
+            disabled={!canSubmit}
             onClick={() => void handleSubmit()}
             className="btn btn-sm btn-primary"
           >
             <SendHorizontal className="w-3.5 h-3.5" />
-            <span>{activeMode.submitLabel}</span>
+            <span>{stagedImage ? "收入图解" : activeMode.submitLabel}</span>
           </button>
         )}
       </div>

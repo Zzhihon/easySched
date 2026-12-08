@@ -134,3 +134,55 @@ func TestInspirationTaskMarksTried(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateImageInspiration(t *testing.T) {
+	s := openTestStore(t)
+
+	// Captionless architecture diagram with only a file and title.
+	img, err := s.CreateImageInspiration("img_abc123.png", "k8s-scheduler", "", "", nil)
+	if err != nil {
+		t.Fatalf("CreateImageInspiration: %v", err)
+	}
+	if img.Kind != model.InspirationImage || img.Preview.State != model.PreviewReady ||
+		img.Preview.ImageFile != "img_abc123.png" || img.Preview.Title != "k8s-scheduler" {
+		t.Errorf("unexpected image inspiration: %+v", img)
+	}
+	if got := InspirationHeadline(img); got != "k8s-scheduler" {
+		t.Errorf("headline = %q, want k8s-scheduler", got)
+	}
+
+	// Editing tags/pin on a captionless image must succeed (empty note is valid for images).
+	updated, err := s.UpdateInspiration(model.UpdateInspirationInput{
+		ID:     img.ID,
+		Note:   "",
+		Tags:   []string{"架构"},
+		Pinned: true,
+	})
+	if err != nil || !updated.Pinned || len(updated.Tags) != 1 || updated.Tags[0] != "架构" {
+		t.Fatalf("UpdateInspiration on captionless image: %+v, %v", updated, err)
+	}
+
+	// Diagram with note containing a source URL and inline tag extracts both.
+	withSource, err := s.CreateImageInspiration(
+		"img_def456.png",
+		"",
+		"微内核网关分层设计 https://example.com/arch #架构",
+		"",
+		[]string{"网关"},
+	)
+	if err != nil {
+		t.Fatalf("CreateImageInspiration with source: %v", err)
+	}
+	if withSource.URL != "https://example.com/arch" || withSource.Note != "微内核网关分层设计 #架构" || len(withSource.Tags) != 2 {
+		t.Errorf("unexpected diagram with source: %+v", withSource)
+	}
+	if got := InspirationHeadline(withSource); got != "微内核网关分层设计 #架构" {
+		t.Errorf("headline = %q", got)
+	}
+
+	// Survives reload.
+	reopened, err := Open(s.FilePath())
+	if err != nil || len(reopened.Snapshot().Inspirations) != 2 {
+		t.Fatalf("reload failed: %v", err)
+	}
+}

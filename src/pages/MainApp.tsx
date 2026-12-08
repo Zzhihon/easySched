@@ -11,10 +11,14 @@ import {
 } from "lucide-react";
 import type {
   ConvertNoteInput,
+  CreateImageInspirationInput,
+  CreatePromptInput,
   ProjectBlock,
+  Prompt,
   SystemStatus,
   UpdateInspirationInput,
   UpdateNoteInput,
+  UpdatePromptInput,
   UpdateStatus,
   UpdateTaskInput,
   UpsertDayMarkInput,
@@ -37,12 +41,13 @@ import {
   shiftDateKey,
   todayKey,
 } from "../lib/dates";
-import { TopBar } from "../components/TopBar";
+import { TopBar, type MainView } from "../components/TopBar";
 import { CalendarView } from "../components/CalendarView";
 import { TodayBar } from "../components/TodayBar";
 import { ColorBlockCard, type LayoutMode } from "../components/ColorBlockCard";
 import { QuickNotesPanel } from "../components/QuickNotesPanel";
 import { InspirationBoard } from "../components/InspirationBoard";
+import { PromptLibrary } from "../components/PromptLibrary";
 import { BlockModal } from "../components/BlockModal";
 import { RemindersModal } from "../components/RemindersModal";
 import { DeleteBlockDialog } from "../components/DeleteBlockDialog";
@@ -99,15 +104,18 @@ function useResolvedDark(themeMode: string): boolean {
   return sysDark;
 }
 
-/** The two sections of the main window. */
-export type MainView = "tasks" | "calendar" | "inspirations";
+export type { MainView };
 
 const VIEW_STORAGE_KEY = "schednautix:main-view";
 
 function loadStoredView(): MainView {
   try {
     const stored = window.localStorage.getItem(VIEW_STORAGE_KEY);
-    return stored === "inspirations" || stored === "calendar" ? stored : "tasks";
+    return stored === "inspirations" ||
+      stored === "calendar" ||
+      stored === "prompts"
+      ? stored
+      : "tasks";
   } catch {
     return "tasks";
   }
@@ -158,6 +166,7 @@ export function MainApp() {
   const [highlightedInspirationId, setHighlightedInspirationId] = useState<
     string | null
   >(null);
+  const [promptCreateSignal, setPromptCreateSignal] = useState(0);
 
   const handleChangeView = useCallback((next: MainView) => {
     setView(next);
@@ -684,6 +693,204 @@ export function MainApp() {
     }
   };
 
+  const handleCreateImageInspiration = async (
+    input: CreateImageInspirationInput,
+  ) => {
+    if (!inDesktopRuntime()) {
+      const now = new Date().toISOString();
+      const id = `isp_preview_${Date.now()}`;
+      setWorkspace((prev) =>
+        prev
+          ? {
+              ...prev,
+              inspirations: [
+                {
+                  id,
+                  kind: "image",
+                  note: input.note ?? "",
+                  tags: input.tags ?? [],
+                  preview: {
+                    state: "ready",
+                    siteName: "图解",
+                    title: input.title,
+                    imageUrl: input.dataBase64,
+                  },
+                  createdAt: now,
+                  updatedAt: now,
+                },
+                ...prev.inspirations,
+              ],
+            }
+          : prev,
+      );
+      pushToast({ title: "已收入图解" });
+      return;
+    }
+    try {
+      await AppService.createImageInspiration(input);
+      pushToast({ title: "已收入图解" });
+    } catch (err) {
+      pushToast({ title: "没能保存这张图解", body: errorMessage(err) });
+    }
+  };
+
+  const handlePickImageInspirations = async () => {
+    if (!inDesktopRuntime()) {
+      // Throw so InspirationBoard opens its browser <input type="file"> fallback.
+      throw new Error("browser-preview");
+    }
+    try {
+      const created = await AppService.pickImageInspirations();
+      if (created.length > 0) {
+        pushToast({
+          title:
+            created.length === 1
+              ? "已收入 1 张图解"
+              : `已收入 ${created.length} 张图解`,
+        });
+      }
+    } catch (err) {
+      pushToast({ title: "导入图片失败", body: errorMessage(err) });
+    }
+  };
+
+  const handleCopyInspirationImage = async (id: string) => {
+    if (!inDesktopRuntime()) {
+      pushToast({ title: "已复制到剪贴板（预览模式）" });
+      return;
+    }
+    try {
+      await AppService.copyInspirationImage(id);
+      pushToast({ title: "原图已复制到剪贴板" });
+    } catch (err) {
+      pushToast({ title: "复制原图失败", body: errorMessage(err) });
+    }
+  };
+
+  const handleRevealInspirationMedia = async (id: string) => {
+    if (!inDesktopRuntime()) return;
+    try {
+      await AppService.revealInspirationMedia(id);
+    } catch (err) {
+      pushToast({ title: "打开图片文件失败", body: errorMessage(err) });
+    }
+  };
+
+  const handleCreatePrompt = async (
+    input: CreatePromptInput,
+  ): Promise<Prompt | null> => {
+    if (!inDesktopRuntime()) {
+      const now = new Date().toISOString();
+      const created: Prompt = {
+        id: `prm_preview_${Date.now()}`,
+        title: input.title || input.content.split("\n")[0]?.slice(0, 32) || "未命名 Prompt",
+        content: input.content,
+        description: input.description,
+        sourceUrl: input.sourceUrl,
+        tags: input.tags ?? [],
+        useCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      };
+      setWorkspace((prev) =>
+        prev ? { ...prev, prompts: [created, ...prev.prompts] } : prev,
+      );
+      pushToast({ title: "已保存 Prompt" });
+      return created;
+    }
+    try {
+      const created = await AppService.createPrompt(input);
+      pushToast({ title: "已保存 Prompt", body: created.title });
+      return created;
+    } catch (err) {
+      pushToast({ title: "保存 Prompt 失败", body: errorMessage(err) });
+      return null;
+    }
+  };
+
+  const handleUpdatePrompt = async (input: UpdatePromptInput) => {
+    if (!inDesktopRuntime()) {
+      const now = new Date().toISOString();
+      setWorkspace((prev) =>
+        prev
+          ? {
+              ...prev,
+              prompts: prev.prompts.map((p) =>
+                p.id === input.id
+                  ? { ...p, ...input, updatedAt: now }
+                  : p,
+              ),
+            }
+          : prev,
+      );
+      pushToast({ title: "已更新 Prompt" });
+      return;
+    }
+    try {
+      await AppService.updatePrompt(input);
+      pushToast({ title: "已更新 Prompt" });
+    } catch (err) {
+      pushToast({ title: "更新 Prompt 失败", body: errorMessage(err) });
+    }
+  };
+
+  const handleDeletePrompt = async (id: string) => {
+    if (!inDesktopRuntime()) {
+      setWorkspace((prev) =>
+        prev
+          ? { ...prev, prompts: prev.prompts.filter((p) => p.id !== id) }
+          : prev,
+      );
+      return;
+    }
+    await AppService.deletePrompt(id);
+    pushToast({ title: "已删除 Prompt" });
+  };
+
+  const handleTogglePinPrompt = async (id: string) => {
+    if (!inDesktopRuntime()) {
+      setWorkspace((prev) =>
+        prev
+          ? {
+              ...prev,
+              prompts: prev.prompts.map((p) =>
+                p.id === id ? { ...p, pinned: !p.pinned } : p,
+              ),
+            }
+          : prev,
+      );
+      return;
+    }
+    await AppService.togglePinPrompt(id);
+  };
+
+  const handleCopyPrompt = async (id: string, renderedText: string) => {
+    if (!inDesktopRuntime()) {
+      await navigator.clipboard?.writeText(renderedText).catch(() => {});
+      const now = new Date().toISOString();
+      setWorkspace((prev) =>
+        prev
+          ? {
+              ...prev,
+              prompts: prev.prompts.map((p) =>
+                p.id === id
+                  ? { ...p, useCount: (p.useCount ?? 0) + 1, lastUsedAt: now }
+                  : p,
+              ),
+            }
+          : prev,
+      );
+      pushToast({ title: "Prompt 已复制到剪贴板" });
+      return;
+    }
+    try {
+      await AppService.copyPrompt(id, renderedText);
+      pushToast({ title: "Prompt 已复制到剪贴板" });
+    } catch (err) {
+      pushToast({ title: "复制失败", body: errorMessage(err) });
+    }
+  };
+
   const handleUpdateInspiration = async (input: UpdateInspirationInput) => {
     if (!inDesktopRuntime()) return;
     await AppService.updateInspiration(input);
@@ -889,6 +1096,7 @@ export function MainApp() {
         view={view}
         onChangeView={handleSelectSection}
         inspirationCount={workspace.inspirations.length}
+        promptCount={workspace.prompts.length}
         activeReminderCount={activeReminderCount}
         hasUpdate={Boolean(updateStatus?.availableVersion)}
         quickShortcut={workspace.settings.quickShortcut}
@@ -897,6 +1105,9 @@ export function MainApp() {
         onOpenNewBlock={() => {
           setEditingBlock(null);
           setBlockModalOpen(true);
+        }}
+        onOpenNewPrompt={() => {
+          setPromptCreateSignal((n) => n + 1);
         }}
         onOpenReminders={() => setRemindersOpen(true)}
         onSummonQuickPanel={() => {
@@ -928,13 +1139,30 @@ export function MainApp() {
             isDark={isDark}
             highlightedId={highlightedInspirationId}
             onCreate={handleCreateInspiration}
+            onCreateImage={handleCreateImageInspiration}
+            onPickImages={handlePickImageInspirations}
             onUpdate={handleUpdateInspiration}
             onDelete={(id) => void handleDeleteInspiration(id)}
             onRefresh={handleRefreshInspiration}
             onOpen={handleOpenLink}
+            onCopyImage={handleCopyInspirationImage}
+            onRevealMedia={handleRevealInspirationMedia}
             onPlanTask={handlePlanInspirationTask}
           />
         </div>
+      )}
+
+      {view === "prompts" && (
+        <PromptLibrary
+          prompts={workspace.prompts}
+          createSignal={promptCreateSignal}
+          onCreate={handleCreatePrompt}
+          onUpdate={handleUpdatePrompt}
+          onDelete={handleDeletePrompt}
+          onTogglePin={handleTogglePinPrompt}
+          onCopy={handleCopyPrompt}
+          onOpenLink={handleOpenLink}
+        />
       )}
 
       {/* Main 2-column workspace: stays mounted behind the inspiration board, so

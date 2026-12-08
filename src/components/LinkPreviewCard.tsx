@@ -5,6 +5,7 @@ import {
   Globe,
   Heart,
   Loader2,
+  Maximize2,
   MessageCircle,
   Play,
   RefreshCw,
@@ -110,6 +111,7 @@ interface LinkPreviewCardProps {
   refreshing?: boolean;
   onOpen: () => void;
   onRetry: () => void;
+  onZoomImage?: () => void;
 }
 
 /**
@@ -123,6 +125,7 @@ export function LinkPreviewCard({
   refreshing,
   onOpen,
   onRetry,
+  onZoomImage,
 }: LinkPreviewCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [imageGone, setImageGone] = useState(false);
@@ -304,10 +307,10 @@ export function LinkPreviewCard({
       {imageSources.length > 0 && !imageGone && (
         <button
           type="button"
-          onClick={onOpen}
+          onClick={onZoomImage ?? onOpen}
           className="group/img relative mt-2 block w-full overflow-hidden rounded-lg border cursor-pointer"
           style={{ borderColor: "var(--border-hairline)" }}
-          title="在浏览器中打开"
+          title={onZoomImage ? "点击查看大图" : "在浏览器中打开"}
         >
           <FallbackImage
             sources={imageSources}
@@ -315,6 +318,12 @@ export function LinkPreviewCard({
             className="block w-full max-h-72 object-cover transition-transform duration-300 group-hover/img:scale-[1.015]"
             onExhausted={hideImage}
           />
+          {onZoomImage && !preview.hasVideo && (
+            <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-medium bg-black/60 text-white opacity-0 group-hover/img:opacity-100 transition-opacity backdrop-blur-sm">
+              <Maximize2 className="w-3 h-3" />
+              <span>大图</span>
+            </span>
+          )}
           {preview.hasVideo && (
             <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <span className="w-9 h-9 rounded-full bg-black/55 flex items-center justify-center">

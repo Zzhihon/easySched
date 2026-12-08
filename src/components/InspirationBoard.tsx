@@ -9,13 +9,16 @@ import {
   X,
 } from "lucide-react";
 import type {
+  AddInspirationImagesInput,
   CreateImageInspirationInput,
+  ImagePayload,
   Inspiration,
   ProjectBlock,
   UpdateInspirationInput,
 } from "../mygo";
 import {
   SOURCE_LABELS,
+  diagramImagesOf,
   estimateCardWeight,
   extractClipboardImages,
   findLink,
@@ -68,13 +71,22 @@ interface InspirationBoardProps {
   highlightedId: string | null;
   onCreate: (text: string) => Promise<void>;
   onCreateImage: (input: CreateImageInspirationInput) => Promise<void>;
+  onAddSubImages: (input: AddInspirationImagesInput) => Promise<void>;
   onPickImages: () => Promise<void>;
+  onPickSubImages: (id: string) => Promise<void>;
+  onUpdateImageCaption: (
+    id: string,
+    imageId: string,
+    caption: string,
+  ) => Promise<void>;
+  onSetCoverImage: (id: string, imageId: string) => Promise<void>;
+  onRemoveImage: (id: string, imageId: string) => Promise<void>;
   onUpdate: (input: UpdateInspirationInput) => Promise<void>;
   onDelete: (id: string) => void;
   onRefresh: (id: string) => Promise<void>;
   onOpen: (url: string) => void;
-  onCopyImage: (id: string) => Promise<void>;
-  onRevealMedia: (id: string) => Promise<void>;
+  onCopyImage: (id: string, imageId?: string) => Promise<void>;
+  onRevealMedia: (id: string, imageId?: string) => Promise<void>;
   onPlanTask: (id: string, blockId: string) => Promise<void>;
 }
 
@@ -86,7 +98,12 @@ export function InspirationBoard({
   highlightedId,
   onCreate,
   onCreateImage,
+  onAddSubImages,
   onPickImages,
+  onPickSubImages,
+  onUpdateImageCaption,
+  onSetCoverImage,
+  onRemoveImage,
   onUpdate,
   onDelete,
   onRefresh,
@@ -103,7 +120,11 @@ export function InspirationBoard({
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [columnCount, setColumnCount] = useState(3);
   const [dragActive, setDragActive] = useState(false);
-  const [lightboxId, setLightboxId] = useState<string | null>(null);
+  const [cardDragActive, setCardDragActive] = useState(false);
+  const [lightboxState, setLightboxState] = useState<{
+    id: string;
+    imageIndex: number;
+  } | null>(null);
   const dragDepth = useRef(0);
   const wallRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -130,27 +151,73 @@ export function InspirationBoard({
     }
   };
 
-  const ingestImageFiles = async (files: File[], attachDraft = false) => {
-    const images = files.filter(
+  const filterImageFiles = (files: File[]) =>
+    files.filter(
       (f) =>
         f.type.startsWith("image/") ||
         /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(f.name),
     );
+
+  const ingestImageFiles = async (files: File[], attachDraft = false) => {
+    const images = filterImageFiles(files);
     if (images.length === 0 || submitting) return;
     setSubmitting(true);
     try {
       const note = attachDraft ? draft.trim() : "";
-      for (let i = 0; i < images.length; i++) {
-        const f = images[i]!;
+      if (attachDraft && note && images.length > 1) {
+        // When user wrote a shared caption/note and pasted/dropped multiple images,
+        // bundle them into a single multi-figure diagram card.
+        const decoded = await Promise.all(
+          images.map((f) => readImageFileAsDataURL(f)),
+        );
+        const [first, ...rest] = decoded;
+        if (first) {
+          await onCreateImage({
+            dataBase64: first.dataUrl,
+            mimeType: first.mimeType,
+            title: first.title,
+            note,
+            extraImages: rest.map((r) => ({
+              dataBase64: r.dataUrl,
+              mimeType: r.mimeType,
+              caption: r.title,
+            })),
+          });
+          setDraft("");
+        }
+      } else {
+        for (let i = 0; i < images.length; i++) {
+          const f = images[i]!;
+          const { dataUrl, mimeType, title } = await readImageFileAsDataURL(f);
+          await onCreateImage({
+            dataBase64: dataUrl,
+            mimeType,
+            title,
+            note: i === 0 ? note : "",
+          });
+        }
+        if (attachDraft && note) setDraft("");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleAddSubImages = async (inspirationId: string, files: File[]) => {
+    const images = filterImageFiles(files);
+    if (images.length === 0 || submitting) return;
+    setSubmitting(true);
+    try {
+      const payloads: ImagePayload[] = [];
+      for (const f of images) {
         const { dataUrl, mimeType, title } = await readImageFileAsDataURL(f);
-        await onCreateImage({
+        payloads.push({
           dataBase64: dataUrl,
           mimeType,
-          title,
-          note: i === 0 ? note : "",
+          caption: title,
         });
       }
-      if (attachDraft && note) setDraft("");
+      await onAddSubImages({ inspirationId, images: payloads });
     } finally {
       setSubmitting(false);
     }
@@ -163,9 +230,13 @@ export function InspirationBoard({
   ingestRef.current = ingestImageFiles;
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  const lightboxOpenRef = useRef(false);
+  lightboxOpenRef.current = lightboxState !== null;
 
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
+      // While Lightbox is open, ⌘V appends sub-diagrams to the viewed card instead.
+      if (lightboxOpenRef.current) return;
       const pastedImages = extractClipboardImages(e.clipboardData);
       if (pastedImages.length > 0) {
         e.preventDefault();
@@ -229,14 +300,11 @@ export function InspirationBoard({
 
   // All visible entries that carry an inspectable image for Lightbox prev/next browsing.
   const zoomableItems = useMemo(
-    () =>
-      visible.filter(
-        (insp) => Boolean(insp.preview.imageFile || insp.preview.imageUrl),
-      ),
+    () => visible.filter((insp) => diagramImagesOf(insp).length > 0),
     [visible],
   );
-  const lightboxIndex = lightboxId
-    ? zoomableItems.findIndex((i) => i.id === lightboxId)
+  const lightboxIndex = lightboxState
+    ? zoomableItems.findIndex((i) => i.id === lightboxState.id)
     : -1;
 
   // Balanced masonry columns, newest-first from top.
@@ -310,7 +378,7 @@ export function InspirationBoard({
       />
 
       {/* Drag-and-drop diagram overlay */}
-      {dragActive && (
+      {dragActive && !cardDragActive && !lightboxState && (
         <div
           className="fixed inset-4 z-40 rounded-2xl border-2 border-dashed flex flex-col items-center justify-center gap-2 pointer-events-none backdrop-blur-sm animate-fade-slide"
           style={{
@@ -320,9 +388,9 @@ export function InspirationBoard({
           }}
         >
           <Upload className="w-8 h-8" />
-          <div className="text-sm font-semibold">松开即可收入图解</div>
+          <div className="text-sm font-semibold">松开即可收入新图解</div>
           <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
-            支持 PNG / JPG / WebP / GIF / SVG 架构图，自动本地保存并支持大图缩放
+            拖到空白处新建图解；拖到已有图解卡片上可直接添加为子图
           </div>
         </div>
       )}
@@ -523,8 +591,19 @@ export function InspirationBoard({
                     onDelete={onDelete}
                     onRefresh={onRefresh}
                     onOpen={onOpen}
-                    onZoomImage={(id) => setLightboxId(id)}
+                    onZoomImage={(id, imageIndex = 0) =>
+                      setLightboxState({ id, imageIndex })
+                    }
                     onCopyImage={onCopyImage}
+                    onAddSubImages={handleAddSubImages}
+                    onPickSubImages={onPickSubImages}
+                    onCardDragChange={(active) => {
+                      setCardDragActive(active);
+                      if (!active) {
+                        dragDepth.current = 0;
+                        setDragActive(false);
+                      }
+                    }}
                     onPlanTask={onPlanTask}
                     onClickTag={toggleTag}
                   />
@@ -536,17 +615,30 @@ export function InspirationBoard({
       </div>
 
       {/* Full-screen zoomable diagram Lightbox */}
-      {lightboxIndex >= 0 && (
+      {lightboxIndex >= 0 && lightboxState && (
         <ImageLightbox
           items={zoomableItems}
           index={lightboxIndex}
-          onChangeIndex={(next) => {
+          imageIndex={lightboxState.imageIndex}
+          onChangeIndex={(next, nextImageIndex = 0) => {
             const target = zoomableItems[next];
-            if (target) setLightboxId(target.id);
+            if (target) {
+              setLightboxState({ id: target.id, imageIndex: nextImageIndex });
+            }
           }}
-          onClose={() => setLightboxId(null)}
+          onChangeImageIndex={(nextImageIndex) =>
+            setLightboxState((curr) =>
+              curr ? { ...curr, imageIndex: nextImageIndex } : null,
+            )
+          }
+          onClose={() => setLightboxState(null)}
           onCopyImage={onCopyImage}
           onRevealMedia={onRevealMedia}
+          onAddSubImages={handleAddSubImages}
+          onPickSubImages={onPickSubImages}
+          onUpdateImageCaption={onUpdateImageCaption}
+          onSetCoverImage={onSetCoverImage}
+          onRemoveImage={onRemoveImage}
           onOpenLink={onOpen}
         />
       )}

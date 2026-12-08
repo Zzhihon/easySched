@@ -164,6 +164,15 @@ type LinkPreview struct {
 	Error        string       `json:"error,omitempty"`
 }
 
+// DiagramImage is one figure inside a diagram inspiration (cover + sub-diagrams).
+type DiagramImage struct {
+	ID        string `json:"id"`
+	File      string `json:"file,omitempty"`      // name inside the local media cache
+	URL       string `json:"url,omitempty"`       // optional remote or preview URL
+	Caption   string `json:"caption,omitempty"`   // optional short label for this sub-diagram
+	CreatedAt string `json:"createdAt,omitempty"` // RFC3339
+}
+
 // Inspiration is one entry of the inspiration collection ("灵感集"): an interesting
 // project or idea found online, kept as a link with a content card and a personal note.
 type Inspiration struct {
@@ -176,6 +185,7 @@ type Inspiration struct {
 	Tried     bool            `json:"tried,omitempty"`   // false: 想试试, true: 已试过
 	TriedAt   string          `json:"triedAt,omitempty"` // RFC3339
 	Preview   LinkPreview     `json:"preview"`
+	Images    []DiagramImage  `json:"images,omitempty"` // ordered diagrams for Kind=="image" (Images[0] is cover)
 	CreatedAt string          `json:"createdAt"`
 	UpdatedAt string          `json:"updatedAt"`
 }
@@ -330,15 +340,37 @@ type UpdateInspirationInput struct {
 	Tried  bool     `json:"tried"`
 }
 
+// ImagePayload carries one pasted or dropped image encoded as base64 (or a data: URL).
+type ImagePayload struct {
+	DataBase64 string `json:"dataBase64"`
+	MimeType   string `json:"mimeType,omitempty"`
+	Caption    string `json:"caption,omitempty"`
+}
+
 // CreateImageInspirationInput stores a pasted or dropped diagram/image in the
 // inspiration collection. DataBase64 accepts raw base64 or a data: URL.
+// ExtraImages optionally attaches additional sub-diagrams to the same entry.
 type CreateImageInspirationInput struct {
-	DataBase64 string   `json:"dataBase64"`
-	MimeType   string   `json:"mimeType,omitempty"`
-	Title      string   `json:"title,omitempty"`
-	Note       string   `json:"note,omitempty"`
-	URL        string   `json:"url,omitempty"`
-	Tags       []string `json:"tags,omitempty"`
+	DataBase64  string         `json:"dataBase64"`
+	MimeType    string         `json:"mimeType,omitempty"`
+	Title       string         `json:"title,omitempty"`
+	Note        string         `json:"note,omitempty"`
+	URL         string         `json:"url,omitempty"`
+	Tags        []string       `json:"tags,omitempty"`
+	ExtraImages []ImagePayload `json:"extraImages,omitempty"`
+}
+
+// AddInspirationImagesInput appends one or more sub-diagrams to an existing diagram inspiration.
+type AddInspirationImagesInput struct {
+	InspirationID string         `json:"inspirationId"`
+	Images        []ImagePayload `json:"images"`
+}
+
+// UpdateInspirationImageInput edits a single sub-diagram's optional caption.
+type UpdateInspirationImageInput struct {
+	InspirationID string `json:"inspirationId"`
+	ImageID       string `json:"imageId"`
+	Caption       string `json:"caption"`
 }
 
 // ClipboardImageInfo reports whether the system clipboard currently holds an image.

@@ -1,4 +1,4 @@
-import type { Inspiration, LinkPreview } from "../mygo";
+import type { DiagramImage, Inspiration, LinkPreview } from "../mygo";
 
 export type InspirationSource = "image" | "github" | "x" | "link" | "text";
 
@@ -67,9 +67,33 @@ export function findLink(text: string): string | null {
   return text.match(/https?:\/\/[^\s<>"']+/)?.[0] ?? null;
 }
 
+/**
+ * Returns the ordered list of figures for an inspiration:
+ * - For diagram cards, uses `insp.images` (falling back to legacy `preview.imageFile/imageUrl`).
+ * - For link cards with a preview image, returns a 1-element list for Lightbox viewing.
+ */
+export function diagramImagesOf(insp: Inspiration): DiagramImage[] {
+  if (insp.images && insp.images.length > 0) {
+    return insp.images;
+  }
+  if (insp.preview.imageFile || insp.preview.imageUrl) {
+    return [
+      {
+        id: "img_cover",
+        file: insp.preview.imageFile,
+        url: insp.preview.imageUrl,
+        caption: insp.preview.title,
+        createdAt: insp.createdAt,
+      },
+    ];
+  }
+  return [];
+}
+
 /** Text an inspiration can be searched by. */
 export function searchableText(insp: Inspiration): string {
   const p: LinkPreview = insp.preview;
+  const subCaptions = (insp.images ?? []).map((img) => img.caption).filter(Boolean);
   return [
     insp.url,
     insp.note,
@@ -80,6 +104,7 @@ export function searchableText(insp: Inspiration): string {
     p.authorHandle,
     p.language,
     p.topics?.join(" "),
+    subCaptions.join(" "),
   ]
     .filter(Boolean)
     .join("\n")
@@ -90,7 +115,10 @@ export function searchableText(insp: Inspiration): string {
 export function estimateCardWeight(insp: Inspiration): number {
   const p = insp.preview;
   let w = 3;
-  if (insp.kind === "image") w += 8;
+  if (insp.kind === "image") {
+    w += 8;
+    if (diagramImagesOf(insp).length > 1) w += 2.5;
+  }
   if (insp.note) w += 1 + insp.note.length / 40;
   if (insp.kind !== "image" && (p.imageUrl || p.imageFile)) w += 7;
   if (p.title) w += 1;

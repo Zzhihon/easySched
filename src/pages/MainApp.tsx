@@ -10,9 +10,11 @@ import {
   Rows3,
 } from "lucide-react";
 import type {
+  AddInspirationImagesInput,
   ConvertNoteInput,
   CreateImageInspirationInput,
   CreatePromptInput,
+  DiagramImage,
   ProjectBlock,
   Prompt,
   SystemStatus,
@@ -699,6 +701,20 @@ export function MainApp() {
     if (!inDesktopRuntime()) {
       const now = new Date().toISOString();
       const id = `isp_preview_${Date.now()}`;
+      const images: DiagramImage[] = [
+        {
+          id: `img_${Date.now()}_0`,
+          url: input.dataBase64,
+          caption: input.title,
+          createdAt: now,
+        },
+        ...(input.extraImages ?? []).map((ex, idx) => ({
+          id: `img_${Date.now()}_${idx + 1}`,
+          url: ex.dataBase64,
+          caption: ex.caption,
+          createdAt: now,
+        })),
+      ];
       setWorkspace((prev) =>
         prev
           ? {
@@ -715,6 +731,7 @@ export function MainApp() {
                     title: input.title,
                     imageUrl: input.dataBase64,
                   },
+                  images,
                   createdAt: now,
                   updatedAt: now,
                 },
@@ -723,14 +740,74 @@ export function MainApp() {
             }
           : prev,
       );
-      pushToast({ title: "已收入图解" });
+      pushToast({
+        title:
+          images.length > 1 ? `已收入图解（共 ${images.length} 张）` : "已收入图解",
+      });
       return;
     }
     try {
-      await AppService.createImageInspiration(input);
-      pushToast({ title: "已收入图解" });
+      const created = await AppService.createImageInspiration(input);
+      const count = created.images?.length ?? 1;
+      pushToast({
+        title: count > 1 ? `已收入图解（共 ${count} 张）` : "已收入图解",
+      });
     } catch (err) {
       pushToast({ title: "没能保存这张图解", body: errorMessage(err) });
+    }
+  };
+
+  const handleAddSubImages = async (input: AddInspirationImagesInput) => {
+    if (!inDesktopRuntime()) {
+      const now = new Date().toISOString();
+      const additions: DiagramImage[] = input.images.map((item, idx) => ({
+        id: `img_${Date.now()}_${idx}`,
+        url: item.dataBase64,
+        caption: item.caption,
+        createdAt: now,
+      }));
+      setWorkspace((prev) =>
+        prev
+          ? {
+              ...prev,
+              inspirations: prev.inspirations.map((insp) => {
+                if (insp.id !== input.inspirationId) return insp;
+                const existing: DiagramImage[] =
+                  insp.images && insp.images.length > 0
+                    ? insp.images
+                    : insp.preview.imageUrl || insp.preview.imageFile
+                      ? [
+                          {
+                            id: "img_cover",
+                            file: insp.preview.imageFile,
+                            url: insp.preview.imageUrl,
+                            caption: insp.preview.title,
+                            createdAt: insp.createdAt,
+                          },
+                        ]
+                      : [];
+                return {
+                  ...insp,
+                  images: [...existing, ...additions],
+                  updatedAt: now,
+                };
+              }),
+            }
+          : prev,
+      );
+      pushToast({ title: `已追加 ${additions.length} 张子图` });
+      return;
+    }
+    try {
+      await AppService.addInspirationImages(input);
+      pushToast({
+        title:
+          input.images.length === 1
+            ? "已追加 1 张子图"
+            : `已追加 ${input.images.length} 张子图`,
+      });
+    } catch (err) {
+      pushToast({ title: "添加子图失败", body: errorMessage(err) });
     }
   };
 
@@ -754,23 +831,170 @@ export function MainApp() {
     }
   };
 
-  const handleCopyInspirationImage = async (id: string) => {
+  const handlePickSubImages = async (inspirationId: string) => {
+    if (!inDesktopRuntime()) {
+      throw new Error("browser-preview");
+    }
+    try {
+      const before =
+        workspace?.inspirations.find((i) => i.id === inspirationId)?.images
+          ?.length ?? 1;
+      const updated = await AppService.pickSubImages(inspirationId);
+      const added = (updated.images?.length ?? before) - before;
+      if (added > 0) {
+        pushToast({
+          title: added === 1 ? "已追加 1 张子图" : `已追加 ${added} 张子图`,
+        });
+      }
+    } catch (err) {
+      pushToast({ title: "添加子图失败", body: errorMessage(err) });
+    }
+  };
+
+  const handleUpdateImageCaption = async (
+    inspirationId: string,
+    imageId: string,
+    caption: string,
+  ) => {
+    if (!inDesktopRuntime()) {
+      const now = new Date().toISOString();
+      setWorkspace((prev) =>
+        prev
+          ? {
+              ...prev,
+              inspirations: prev.inspirations.map((insp) => {
+                if (insp.id !== inspirationId) return insp;
+                const nextImages = (insp.images ?? []).map((img) =>
+                  img.id === imageId ? { ...img, caption } : img,
+                );
+                const coverCaption = nextImages[0]?.caption ?? insp.preview.title;
+                return {
+                  ...insp,
+                  images: nextImages,
+                  preview: { ...insp.preview, title: coverCaption },
+                  updatedAt: now,
+                };
+              }),
+            }
+          : prev,
+      );
+      return;
+    }
+    try {
+      await AppService.updateInspirationImage({
+        inspirationId,
+        imageId,
+        caption,
+      });
+    } catch (err) {
+      pushToast({ title: "更新子图说明失败", body: errorMessage(err) });
+    }
+  };
+
+  const handleSetCoverImage = async (
+    inspirationId: string,
+    imageId: string,
+  ) => {
+    if (!inDesktopRuntime()) {
+      const now = new Date().toISOString();
+      setWorkspace((prev) =>
+        prev
+          ? {
+              ...prev,
+              inspirations: prev.inspirations.map((insp) => {
+                if (insp.id !== inspirationId || !insp.images) return insp;
+                const idx = insp.images.findIndex((img) => img.id === imageId);
+                if (idx <= 0) return insp;
+                const chosen = insp.images[idx]!;
+                const nextImages = [
+                  chosen,
+                  ...insp.images.slice(0, idx),
+                  ...insp.images.slice(idx + 1),
+                ];
+                return {
+                  ...insp,
+                  images: nextImages,
+                  preview: {
+                    ...insp.preview,
+                    imageFile: chosen.file,
+                    imageUrl: chosen.url,
+                    title: chosen.caption,
+                  },
+                  updatedAt: now,
+                };
+              }),
+            }
+          : prev,
+      );
+      pushToast({ title: "已设为该图解主图" });
+      return;
+    }
+    try {
+      await AppService.setInspirationCoverImage(inspirationId, imageId);
+      pushToast({ title: "已设为该图解主图" });
+    } catch (err) {
+      pushToast({ title: "设为主图失败", body: errorMessage(err) });
+    }
+  };
+
+  const handleRemoveImage = async (inspirationId: string, imageId: string) => {
+    if (!inDesktopRuntime()) {
+      const now = new Date().toISOString();
+      setWorkspace((prev) =>
+        prev
+          ? {
+              ...prev,
+              inspirations: prev.inspirations.map((insp) => {
+                if (insp.id !== inspirationId || !insp.images || insp.images.length <= 1) {
+                  return insp;
+                }
+                const nextImages = insp.images.filter((img) => img.id !== imageId);
+                const cover = nextImages[0];
+                return {
+                  ...insp,
+                  images: nextImages,
+                  preview: cover
+                    ? {
+                        ...insp.preview,
+                        imageFile: cover.file,
+                        imageUrl: cover.url,
+                        title: cover.caption,
+                      }
+                    : insp.preview,
+                  updatedAt: now,
+                };
+              }),
+            }
+          : prev,
+      );
+      pushToast({ title: "已删除该子图" });
+      return;
+    }
+    try {
+      await AppService.removeInspirationImage(inspirationId, imageId);
+      pushToast({ title: "已删除该子图" });
+    } catch (err) {
+      pushToast({ title: "删除子图失败", body: errorMessage(err) });
+    }
+  };
+
+  const handleCopyInspirationImage = async (id: string, imageId = "") => {
     if (!inDesktopRuntime()) {
       pushToast({ title: "已复制到剪贴板（预览模式）" });
       return;
     }
     try {
-      await AppService.copyInspirationImage(id);
+      await AppService.copyInspirationImage(id, imageId);
       pushToast({ title: "原图已复制到剪贴板" });
     } catch (err) {
       pushToast({ title: "复制原图失败", body: errorMessage(err) });
     }
   };
 
-  const handleRevealInspirationMedia = async (id: string) => {
+  const handleRevealInspirationMedia = async (id: string, imageId = "") => {
     if (!inDesktopRuntime()) return;
     try {
-      await AppService.revealInspirationMedia(id);
+      await AppService.revealInspirationMedia(id, imageId);
     } catch (err) {
       pushToast({ title: "打开图片文件失败", body: errorMessage(err) });
     }
@@ -1140,7 +1364,12 @@ export function MainApp() {
             highlightedId={highlightedInspirationId}
             onCreate={handleCreateInspiration}
             onCreateImage={handleCreateImageInspiration}
+            onAddSubImages={handleAddSubImages}
             onPickImages={handlePickImageInspirations}
+            onPickSubImages={handlePickSubImages}
+            onUpdateImageCaption={handleUpdateImageCaption}
+            onSetCoverImage={handleSetCoverImage}
+            onRemoveImage={handleRemoveImage}
             onUpdate={handleUpdateInspiration}
             onDelete={(id) => void handleDeleteInspiration(id)}
             onRefresh={handleRefreshInspiration}

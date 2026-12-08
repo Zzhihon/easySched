@@ -4,6 +4,11 @@ import { bind, event } from "mygo-runtime";
 
 // ---- Types ----
 
+export interface AddInspirationImagesInput {
+  inspirationId: string;
+  images: ImagePayload[];
+}
+
 export interface AppSettings {
   quickShortcut: string;
   themeMode: ThemeMode;
@@ -51,6 +56,7 @@ export interface CreateImageInspirationInput {
   note?: string;
   url?: string;
   tags?: string[];
+  extraImages?: ImagePayload[];
 }
 
 export interface CreateInspirationInput {
@@ -96,10 +102,24 @@ export interface DayMark {
   createdAt: string;
 }
 
+export interface DiagramImage {
+  id: string;
+  file?: string;
+  url?: string;
+  caption?: string;
+  createdAt?: string;
+}
+
 export interface FocusTarget {
   date?: string;
   tag?: string;
   taskId?: string;
+}
+
+export interface ImagePayload {
+  dataBase64: string;
+  mimeType?: string;
+  caption?: string;
 }
 
 export interface Inspiration {
@@ -112,6 +132,7 @@ export interface Inspiration {
   tried?: boolean;
   triedAt?: string;
   preview: LinkPreview;
+  images?: DiagramImage[];
   createdAt: string;
   updatedAt: string;
 }
@@ -241,6 +262,12 @@ export interface UpdateBlockInput {
   color: ColorKey;
 }
 
+export interface UpdateInspirationImageInput {
+  inspirationId: string;
+  imageId: string;
+  caption: string;
+}
+
 export interface UpdateInspirationInput {
   id: string;
   note: string;
@@ -323,6 +350,8 @@ export interface WorkspaceSnapshot {
 
 /** AppService exposes the personal companion app's backend methods to TypeScript. */
 export const AppService = {
+  /** AddInspirationImages appends one or more pasted/dropped sub-diagrams to an existing diagram card. */
+  addInspirationImages: bind<[AddInspirationImagesInput], Inspiration>("AppService.AddInspirationImages", (in_: AddInspirationImagesInput) => [in_]),
   /** AddTag adds a tag to the known tag list. */
   addTag: bind<[string], string>("AppService.AddTag", (tag: string) => [tag]),
   /** CarryOverTasks moves unfinished tasks from fromDate to toDate. */
@@ -348,10 +377,10 @@ export const AppService = {
   /** ConvertNoteToTask turns a quick note into a daily task inside a color block. */
   convertNoteToTask: bind<[ConvertNoteInput], Task>("AppService.ConvertNoteToTask", (in_: ConvertNoteInput) => [in_]),
   /**
-   * CopyInspirationImage puts an inspiration's cached diagram image onto the
-   * system clipboard so it can be pasted directly into docs, slides or chats.
+   * CopyInspirationImage puts an inspiration's cached diagram image (or a specific
+   * sub-diagram when imageID is set) onto the system clipboard.
    */
-  copyInspirationImage: bind<[string], void>("AppService.CopyInspirationImage", (id: string) => [id]),
+  copyInspirationImage: bind<[string, string], void>("AppService.CopyInspirationImage", (id: string, imageID: string) => [id, imageID]),
   /**
    * CopyPrompt copies renderedText (or the raw prompt content when empty) to the
    * system clipboard and increments the prompt's usage counter.
@@ -360,8 +389,8 @@ export const AppService = {
   /** CreateBlock creates a new color-coded project/topic block. */
   createBlock: bind<[CreateBlockInput], ProjectBlock>("AppService.CreateBlock", (in_: CreateBlockInput) => [in_]),
   /**
-   * CreateImageInspiration saves a pasted or dropped diagram/image to local media
-   * storage and adds it to the inspiration collection.
+   * CreateImageInspiration saves a pasted or dropped diagram/image (plus optional
+   * extra sub-diagrams) to local media storage and adds it to the inspiration collection.
    */
   createImageInspiration: bind<[CreateImageInspirationInput], Inspiration>("AppService.CreateImageInspiration", (in_: CreateImageInspirationInput) => [in_]),
   /**
@@ -384,7 +413,7 @@ export const AppService = {
   deleteBlock: bind<[string, string], void>("AppService.DeleteBlock", (blockID: string, moveTasksToBlockID: string) => [blockID, moveTasksToBlockID]),
   /** DeleteDayMark removes a calendar annotation. */
   deleteDayMark: bind<[string], void>("AppService.DeleteDayMark", (id: string) => [id]),
-  /** DeleteInspiration removes an inspiration and its cached images. */
+  /** DeleteInspiration removes an inspiration and its cached images (cover + all sub-diagrams). */
   deleteInspiration: bind<[string], void>("AppService.DeleteInspiration", (id: string) => [id]),
   /** DeleteNote deletes a quick note. */
   deleteNote: bind<[string], void>("AppService.DeleteNote", (noteID: string) => [noteID]),
@@ -415,20 +444,35 @@ export const AppService = {
    * architecture diagrams / images into the inspiration collection.
    */
   pickImageInspirations: bind<[], Inspiration[]>("AppService.PickImageInspirations", () => []),
+  /**
+   * PickSubImages opens a native file chooser to append one or more sub-diagrams
+   * to an existing diagram inspiration.
+   */
+  pickSubImages: bind<[string], Inspiration>("AppService.PickSubImages", (inspirationID: string) => [inspirationID]),
   /** RefreshInspiration fetches an inspiration's content card again (latest stars, or a retry). */
   refreshInspiration: bind<[string], Inspiration>("AppService.RefreshInspiration", (id: string) => [id]),
+  /**
+   * RemoveInspirationImage deletes one sub-diagram from a multi-image diagram card
+   * and releases its cached file if no other entry references it.
+   */
+  removeInspirationImage: bind<[string, string], Inspiration>("AppService.RemoveInspirationImage", (inspirationID: string, imageID: string) => [inspirationID, imageID]),
   /** ReorderBlocks updates project block order. */
   reorderBlocks: bind<[string[]], void>("AppService.ReorderBlocks", (orderedIDs: string[]) => [orderedIDs]),
   /** ReturnTaskToOrigin returns a rolled-over task back to its original day and marks it NoRollover. */
   returnTaskToOrigin: bind<[string], Task>("AppService.ReturnTaskToOrigin", (taskID: string) => [taskID]),
   /** RevealDataFile opens the local data.json file in Finder / Explorer. */
   revealDataFile: bind<[], void>("AppService.RevealDataFile", () => []),
-  /** RevealInspirationMedia shows an inspiration's cached local image in Finder. */
-  revealInspirationMedia: bind<[string], void>("AppService.RevealInspirationMedia", (id: string) => [id]),
+  /**
+   * RevealInspirationMedia shows an inspiration's cached local image (or a specific
+   * sub-diagram when imageID is set) in Finder.
+   */
+  revealInspirationMedia: bind<[string, string], void>("AppService.RevealInspirationMedia", (id: string, imageID: string) => [id, imageID]),
   /** RolloverAllOverdue moves all unfinished tasks from any earlier date into toDate. */
   rolloverAllOverdue: bind<[string], number>("AppService.RolloverAllOverdue", (toDate: string) => [toDate]),
   /** SetAutomaticUpdateChecks turns the background update check (after launch, then daily) on or off. */
   setAutomaticUpdateChecks: bind<[boolean], UpdateStatus>("AppService.SetAutomaticUpdateChecks", (on: boolean) => [on]),
+  /** SetInspirationCoverImage promotes one sub-diagram to be the cover image of its card. */
+  setInspirationCoverImage: bind<[string, string], Inspiration>("AppService.SetInspirationCoverImage", (inspirationID: string, imageID: string) => [inspirationID, imageID]),
   /**
    * SetTaskDeadline marks a task's date as its due date (DDL), or clears the mark.
    * Deadlines are flagged on the calendar and stay on their date when tasks roll over.
@@ -452,6 +496,8 @@ export const AppService = {
   updateBlockLayout: bind<[BlockLayout], AppSettings>("AppService.UpdateBlockLayout", (layout: BlockLayout) => [layout]),
   /** UpdateInspiration edits an inspiration's note, tags, pin and tried state. */
   updateInspiration: bind<[UpdateInspirationInput], Inspiration>("AppService.UpdateInspiration", (in_: UpdateInspirationInput) => [in_]),
+  /** UpdateInspirationImage edits the optional caption of one sub-diagram. */
+  updateInspirationImage: bind<[UpdateInspirationImageInput], Inspiration>("AppService.UpdateInspirationImage", (in_: UpdateInspirationImageInput) => [in_]),
   /** UpdateNote updates a quick note. */
   updateNote: bind<[UpdateNoteInput], QuickNote>("AppService.UpdateNote", (in_: UpdateNoteInput) => [in_]),
   /** UpdatePrompt edits an existing prompt. */

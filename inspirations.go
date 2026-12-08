@@ -106,10 +106,32 @@ func (s *inspirationService) refresh(id string) (model.Inspiration, error) {
 // releaseMedia deletes a preview's cached images unless another inspiration
 // still shows them (posts of one author share an avatar, or duplicate images).
 func (s *inspirationService) releaseMedia(p model.LinkPreview) {
-	files := []string{p.ImageFile, p.AvatarFile}
+	s.releaseMediaFiles(p.ImageFile, p.AvatarFile)
+}
+
+// releaseMediaFiles deletes any cached files that are no longer referenced by
+// any remaining inspiration (cover preview, avatar, or sub-diagrams).
+func (s *inspirationService) releaseMediaFiles(candidates ...string) {
+	files := make([]string, 0, len(candidates))
+	for _, f := range candidates {
+		if f != "" && !slices.Contains(files, f) {
+			files = append(files, f)
+		}
+	}
+	if len(files) == 0 {
+		return
+	}
 	for _, insp := range s.store.Snapshot().Inspirations {
 		files = slices.DeleteFunc(files, func(f string) bool {
-			return f == insp.Preview.ImageFile || f == insp.Preview.AvatarFile
+			if f == insp.Preview.ImageFile || f == insp.Preview.AvatarFile {
+				return true
+			}
+			for _, img := range insp.Images {
+				if f == img.File {
+					return true
+				}
+			}
+			return false
 		})
 	}
 	s.media.Remove(files...)
@@ -158,8 +180,8 @@ func (a *AppService) CreateInspiration(in model.CreateInspirationInput) (model.C
 	return model.CreateInspirationResult{Inspiration: insp, Duplicate: duplicate}, nil
 }
 
-// CreateImageInspiration saves a pasted or dropped diagram/image to local media
-// storage and adds it to the inspiration collection.
+// CreateImageInspiration saves a pasted or dropped diagram/image (plus optional
+// extra sub-diagrams) to local media storage and adds it to the inspiration collection.
 func (a *AppService) CreateImageInspiration(in model.CreateImageInspirationInput) (model.Inspiration, error) {
 	svc, err := a.requireInspirations()
 	if err != nil {
@@ -173,12 +195,148 @@ func (a *AppService) CreateImageInspiration(in model.CreateImageInspirationInput
 	if err != nil {
 		return model.Inspiration{}, err
 	}
-	insp, err := svc.store.CreateImageInspiration(file, in.Title, in.Note, in.URL, in.Tags)
+	savedFiles := []string{file}
+	extras := make([]model.DiagramImage, 0, len(in.ExtraImages))
+	for _, ex := range in.ExtraImages {
+		exRaw, exMime, decErr := decodeBase64Image(ex.DataBase64, ex.MimeType)
+		if decErr != nil {
+			svc.releaseMediaFiles(savedFiles...)
+			return model.Inspiration{}, decErr
+		}
+		exFile, saveErr := svc.media.SaveBytes(exRaw, exMime)
+		if saveErr != nil {
+			svc.releaseMediaFiles(savedFiles...)
+			return model.Inspiration{}, saveErr
+		}
+		savedFiles = append(savedFiles, exFile)
+		extras = append(extras, model.DiagramImage{
+			File:    exFile,
+			Caption: ex.Caption,
+		})
+	}
+	insp, err := svc.store.CreateImageInspiration(file, in.Title, in.Note, in.URL, in.Tags, extras...)
 	if err != nil {
-		svc.releaseMedia(model.LinkPreview{ImageFile: file})
+		svc.releaseMediaFiles(savedFiles...)
 		return model.Inspiration{}, err
 	}
 	return insp, nil
+}
+
+// AddInspirationImages appends one or more pasted/dropped sub-diagrams to an existing diagram card.
+func (a *AppService) AddInspirationImages(in model.AddInspirationImagesInput) (model.Inspiration, error) {
+	svc, err := a.requireInspirations()
+	if err != nil {
+		return model.Inspiration{}, err
+	}
+	if len(in.Images) == 0 {
+		return model.Inspiration{}, errors.New("请至少选择一张子图")
+	}
+	savedFiles := make([]string, 0, len(in.Images))
+	additions := make([]model.DiagramImage, 0, len(in.Images))
+	for _, item := range in.Images {
+		raw, mimeType, decErr := decodeBase64Image(item.DataBase64, item.MimeType)
+		if decErr != nil {
+			svc.releaseMediaFiles(savedFiles...)
+			return model.Inspiration{}, decErr
+		}
+		file, saveErr := svc.media.SaveBytes(raw, mimeType)
+		if saveErr != nil {
+			svc.releaseMediaFiles(savedFiles...)
+			return model.Inspiration{}, saveErr
+		}
+		savedFiles = append(savedFiles, file)
+		additions = append(additions, model.DiagramImage{
+			File:    file,
+			Caption: item.Caption,
+		})
+	}
+	updated, err := svc.store.AddInspirationImages(in.InspirationID, additions)
+	if err != nil {
+		svc.releaseMediaFiles(savedFiles...)
+		return model.Inspiration{}, err
+	}
+	return updated, nil
+}
+
+// PickSubImages opens a native file chooser to append one or more sub-diagrams
+// to an existing diagram inspiration.
+func (a *AppService) PickSubImages(ctx context.Context, inspirationID string) (model.Inspiration, error) {
+	svc, err := a.requireInspirations()
+	if err != nil {
+		return model.Inspiration{}, err
+	}
+	existing, ok := svc.store.Inspiration(inspirationID)
+	if !ok {
+		return model.Inspiration{}, errors.New("未找到对应图解")
+	}
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		Parent:      mygo.CallerWindow(ctx),
+		Title:       "选择要追加的子图",
+		ButtonLabel: "添加子图",
+		Multiple:    true,
+		Filters: []mygo.FileFilter{{
+			Name:       "图片文件",
+			Extensions: []string{"png", "jpg", "jpeg", "webp", "gif", "svg", "avif"},
+		}},
+	})
+	if err != nil || len(paths) == 0 {
+		return existing, err
+	}
+	savedFiles := make([]string, 0, len(paths))
+	additions := make([]model.DiagramImage, 0, len(paths))
+	for _, p := range paths {
+		file, saveErr := svc.media.SaveFile(p)
+		if saveErr != nil {
+			svc.releaseMediaFiles(savedFiles...)
+			return existing, saveErr
+		}
+		base := filepath.Base(p)
+		caption := strings.TrimSuffix(base, filepath.Ext(base))
+		savedFiles = append(savedFiles, file)
+		additions = append(additions, model.DiagramImage{
+			File:    file,
+			Caption: caption,
+		})
+	}
+	updated, err := svc.store.AddInspirationImages(inspirationID, additions)
+	if err != nil {
+		svc.releaseMediaFiles(savedFiles...)
+		return existing, err
+	}
+	return updated, nil
+}
+
+// UpdateInspirationImage edits the optional caption of one sub-diagram.
+func (a *AppService) UpdateInspirationImage(in model.UpdateInspirationImageInput) (model.Inspiration, error) {
+	svc, err := a.requireInspirations()
+	if err != nil {
+		return model.Inspiration{}, err
+	}
+	return svc.store.UpdateInspirationImageCaption(in.InspirationID, in.ImageID, in.Caption)
+}
+
+// SetInspirationCoverImage promotes one sub-diagram to be the cover image of its card.
+func (a *AppService) SetInspirationCoverImage(inspirationID string, imageID string) (model.Inspiration, error) {
+	svc, err := a.requireInspirations()
+	if err != nil {
+		return model.Inspiration{}, err
+	}
+	return svc.store.SetInspirationCoverImage(inspirationID, imageID)
+}
+
+// RemoveInspirationImage deletes one sub-diagram from a multi-image diagram card
+// and releases its cached file if no other entry references it.
+func (a *AppService) RemoveInspirationImage(inspirationID string, imageID string) (model.Inspiration, error) {
+	svc, err := a.requireInspirations()
+	if err != nil {
+		return model.Inspiration{}, err
+	}
+	updated, removedFile, err := svc.store.RemoveInspirationImage(inspirationID, imageID)
+	if err != nil {
+		return model.Inspiration{}, err
+	}
+	svc.releaseMediaFiles(removedFile)
+	return updated, nil
 }
 
 // PickImageInspirations opens a native file chooser to import one or more local
@@ -291,9 +449,26 @@ func (a *AppService) CreateImageInspirationFromClipboard(in model.CreateClipboar
 	return model.Inspiration{}, errors.New("剪贴板里当前没有图片")
 }
 
-// CopyInspirationImage puts an inspiration's cached diagram image onto the
-// system clipboard so it can be pasted directly into docs, slides or chats.
-func (a *AppService) CopyInspirationImage(id string) error {
+func resolveInspirationMediaFile(insp model.Inspiration, imageID string) string {
+	if imageID != "" {
+		for _, img := range insp.Images {
+			if img.ID == imageID && img.File != "" {
+				return img.File
+			}
+		}
+	}
+	if insp.Preview.ImageFile != "" {
+		return insp.Preview.ImageFile
+	}
+	if len(insp.Images) > 0 {
+		return insp.Images[0].File
+	}
+	return ""
+}
+
+// CopyInspirationImage puts an inspiration's cached diagram image (or a specific
+// sub-diagram when imageID is set) onto the system clipboard.
+func (a *AppService) CopyInspirationImage(id string, imageID string) error {
 	svc, err := a.requireInspirations()
 	if err != nil {
 		return err
@@ -302,7 +477,7 @@ func (a *AppService) CopyInspirationImage(id string) error {
 	if !ok {
 		return errors.New("未找到对应灵感")
 	}
-	fullPath, ok := svc.media.Path(insp.Preview.ImageFile)
+	fullPath, ok := svc.media.Path(resolveInspirationMediaFile(insp, imageID))
 	if !ok {
 		return errors.New("本地图片文件不存在")
 	}
@@ -330,8 +505,9 @@ func (a *AppService) CopyInspirationImage(id string) error {
 	return mygo.Clipboard.WriteFiles(fullPath)
 }
 
-// RevealInspirationMedia shows an inspiration's cached local image in Finder.
-func (a *AppService) RevealInspirationMedia(id string) error {
+// RevealInspirationMedia shows an inspiration's cached local image (or a specific
+// sub-diagram when imageID is set) in Finder.
+func (a *AppService) RevealInspirationMedia(id string, imageID string) error {
 	svc, err := a.requireInspirations()
 	if err != nil {
 		return err
@@ -340,7 +516,7 @@ func (a *AppService) RevealInspirationMedia(id string) error {
 	if !ok {
 		return errors.New("未找到对应灵感")
 	}
-	fullPath, ok := svc.media.Path(insp.Preview.ImageFile)
+	fullPath, ok := svc.media.Path(resolveInspirationMediaFile(insp, imageID))
 	if !ok {
 		return errors.New("本地图片文件不存在")
 	}
@@ -357,7 +533,7 @@ func (a *AppService) UpdateInspiration(in model.UpdateInspirationInput) (model.I
 	return svc.store.UpdateInspiration(in)
 }
 
-// DeleteInspiration removes an inspiration and its cached images.
+// DeleteInspiration removes an inspiration and its cached images (cover + all sub-diagrams).
 func (a *AppService) DeleteInspiration(id string) error {
 	svc, err := a.requireInspirations()
 	if err != nil {
@@ -367,7 +543,12 @@ func (a *AppService) DeleteInspiration(id string) error {
 	if err != nil || !found {
 		return err
 	}
-	svc.releaseMedia(removed.Preview)
+	files := make([]string, 0, 2+len(removed.Images))
+	files = append(files, removed.Preview.ImageFile, removed.Preview.AvatarFile)
+	for _, img := range removed.Images {
+		files = append(files, img.File)
+	}
+	svc.releaseMediaFiles(files...)
 	return nil
 }
 

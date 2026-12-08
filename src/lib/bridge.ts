@@ -43,6 +43,53 @@ const SAMPLE_ARCH_SVG =
     </svg>`,
   );
 
+const SAMPLE_ARCH_SEQ_SVG =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+      <rect width="640" height="360" rx="14" fill="#faf9f5"/>
+      <rect x="36" y="28" width="120" height="40" rx="8" fill="#e5eef8" stroke="#6489b5" stroke-width="1.5"/>
+      <text x="96" y="53" text-anchor="middle" font-family="-apple-system,sans-serif" font-size="13" font-weight="600" fill="#344e6e">Client</text>
+      <rect x="200" y="28" width="120" height="40" rx="8" fill="#e3f0e9" stroke="#60997e" stroke-width="1.5"/>
+      <text x="260" y="53" text-anchor="middle" font-family="-apple-system,sans-serif" font-size="13" font-weight="600" fill="#2f5644">Edge Gateway</text>
+      <rect x="364" y="28" width="120" height="40" rx="8" fill="#f7ebd6" stroke="#c2924e" stroke-width="1.5"/>
+      <text x="424" y="53" text-anchor="middle" font-family="-apple-system,sans-serif" font-size="13" font-weight="600" fill="#6e5025">Worker Pool</text>
+      <rect x="524" y="28" width="90" height="40" rx="8" fill="#ece7f7" stroke="#8a79b5" stroke-width="1.5"/>
+      <text x="569" y="53" text-anchor="middle" font-family="-apple-system,sans-serif" font-size="13" font-weight="600" fill="#4d406e">Upstream</text>
+      <path d="M96 68 V332 M260 68 V332 M424 68 V332 M569 68 V332" stroke="#c9c2b5" stroke-width="1.4" stroke-dasharray="5 4"/>
+      <path d="M96 112 H256" stroke="#3d689e" stroke-width="2"/>
+      <text x="176" y="104" text-anchor="middle" font-family="-apple-system,sans-serif" font-size="11.5" fill="#344e6e">1. Request + Idempotency-Key</text>
+      <path d="M260 162 H420" stroke="#3c8262" stroke-width="2"/>
+      <text x="340" y="154" text-anchor="middle" font-family="-apple-system,sans-serif" font-size="11.5" fill="#2f5644">2. Token Bucket + Route</text>
+      <path d="M424 214 H565" stroke="#b57122" stroke-width="2"/>
+      <text x="494" y="206" text-anchor="middle" font-family="-apple-system,sans-serif" font-size="11.5" fill="#6e5025">3. Hedged Retry</text>
+      <path d="M565 266 H264" stroke="#8a79b5" stroke-width="1.8" stroke-dasharray="4 3"/>
+      <text x="415" y="258" text-anchor="middle" font-family="-apple-system,sans-serif" font-size="11.5" fill="#4d406e">4. Stream Response + OTel Span</text>
+      <path d="M256 308 H100" stroke="#3d689e" stroke-width="1.8" stroke-dasharray="4 3"/>
+      <text x="178" y="300" text-anchor="middle" font-family="-apple-system,sans-serif" font-size="11.5" fill="#344e6e">5. 200 OK (p99 &lt; 42ms)</text>
+    </svg>`,
+  );
+
+const SAMPLE_ARCH_STORAGE_SVG =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+      <rect width="640" height="360" rx="14" fill="#faf9f5"/>
+      <rect x="36" y="36" width="256" height="120" rx="12" fill="#f2ebdd" stroke="#af9878" stroke-width="1.5"/>
+      <text x="164" y="76" text-anchor="middle" font-family="-apple-system,sans-serif" font-size="15" font-weight="600" fill="#594c3a">Primary Region (AZ-A)</text>
+      <text x="164" y="106" text-anchor="middle" font-family="-apple-system,sans-serif" font-size="12" fill="#54504a">PG Primary · Sync WAL · Outbox</text>
+      <text x="164" y="130" text-anchor="middle" font-family="-apple-system,sans-serif" font-size="11" fill="#888278">RPO = 0 · Auto Failover &lt; 8s</text>
+      <rect x="348" y="36" width="256" height="120" rx="12" fill="#e3f0e9" stroke="#60997e" stroke-width="1.5"/>
+      <text x="476" y="76" text-anchor="middle" font-family="-apple-system,sans-serif" font-size="15" font-weight="600" fill="#2f5644">Standby Region (AZ-B)</text>
+      <text x="476" y="106" text-anchor="middle" font-family="-apple-system,sans-serif" font-size="12" fill="#54504a">Hot Standby · Read Replica</text>
+      <text x="476" y="130" text-anchor="middle" font-family="-apple-system,sans-serif" font-size="11" fill="#888278">PITR Snapshot → Object Store</text>
+      <rect x="36" y="212" width="568" height="106" rx="12" fill="#f6e5ea" stroke="#c27a8a" stroke-width="1.5"/>
+      <text x="320" y="254" text-anchor="middle" font-family="-apple-system,sans-serif" font-size="15" font-weight="600" fill="#733f4d">Event Bus &amp; Cache Invalidation Ring</text>
+      <text x="320" y="284" text-anchor="middle" font-family="-apple-system,sans-serif" font-size="12" fill="#54504a">CDC Outbox Relay → Redis Stream → Edge L1 Cache Evict</text>
+      <path d="M292 96 H348 M164 156 V212 M476 156 V212" stroke="#888278" stroke-width="1.8" fill="none" stroke-dasharray="4 3"/>
+    </svg>`,
+  );
+
 export function createBrowserPreviewSnapshot(): WorkspaceSnapshot {
   const today = todayKey();
   const now = new Date().toISOString();
@@ -158,9 +205,29 @@ export function createBrowserPreviewSnapshot(): WorkspaceSnapshot {
         preview: {
           state: "ready",
           siteName: "图解",
-          title: "gateway-control-plane-architecture",
+          title: "整体分层架构",
           imageUrl: SAMPLE_ARCH_SVG,
         },
+        images: [
+          {
+            id: "img_arch_1",
+            url: SAMPLE_ARCH_SVG,
+            caption: "整体分层架构（Edge · Control · Worker）",
+            createdAt: now,
+          },
+          {
+            id: "img_arch_2",
+            url: SAMPLE_ARCH_SEQ_SVG,
+            caption: "请求链路与限流熔断时序图",
+            createdAt: now,
+          },
+          {
+            id: "img_arch_3",
+            url: SAMPLE_ARCH_STORAGE_SVG,
+            caption: "主从容灾与 CDC 缓存失效链路",
+            createdAt: now,
+          },
+        ],
         createdAt: now,
         updatedAt: now,
       },

@@ -70,14 +70,16 @@ func (s *Store) CreateInspiration(in model.CreateInspirationInput) (insp model.I
 	return cloneInspiration(insp), false, nil
 }
 
-// CreateImageInspiration stores a local diagram/image entry in the inspiration
-// collection. An optional source URL inside note or sourceURL is kept for reference.
+// CreateImageInspiration stores a local diagram/image entry (with optional
+// sub-diagrams) in the inspiration collection. An optional source URL inside
+// note or sourceURL is kept for reference.
 func (s *Store) CreateImageInspiration(
 	imageFile string,
 	title string,
 	note string,
 	sourceURL string,
 	tags []string,
+	extras ...model.DiagramImage,
 ) (model.Inspiration, error) {
 	if strings.TrimSpace(imageFile) == "" {
 		return model.Inspiration{}, errors.New("图片文件不能为空")
@@ -101,6 +103,31 @@ func (s *Store) CreateImageInspiration(
 	}
 
 	mergedTags := MergeTags(tags, ExtractTagsFromText(cleanNote))
+
+	s.mu.Lock()
+	nowStr := s.now().Format(time.RFC3339)
+	images := make([]model.DiagramImage, 0, 1+len(extras))
+	images = append(images, model.DiagramImage{
+		ID:        newID("img"),
+		File:      imageFile,
+		Caption:   cleanTitle,
+		CreatedAt: nowStr,
+	})
+	for _, ex := range extras {
+		file := strings.TrimSpace(ex.File)
+		url := strings.TrimSpace(ex.URL)
+		if file == "" && url == "" {
+			continue
+		}
+		images = append(images, model.DiagramImage{
+			ID:        newID("img"),
+			File:      file,
+			URL:       url,
+			Caption:   strings.TrimSpace(ex.Caption),
+			CreatedAt: nowStr,
+		})
+	}
+
 	insp := model.Inspiration{
 		ID:   newID("isp"),
 		URL:  cleanURL,
@@ -113,11 +140,10 @@ func (s *Store) CreateImageInspiration(
 			Title:     cleanTitle,
 			ImageFile: imageFile,
 		},
+		Images:    images,
+		CreatedAt: nowStr,
+		UpdatedAt: nowStr,
 	}
-
-	s.mu.Lock()
-	nowStr := s.now().Format(time.RFC3339)
-	insp.CreatedAt, insp.UpdatedAt = nowStr, nowStr
 	s.data.Inspirations = append([]model.Inspiration{insp}, s.data.Inspirations...)
 	s.addKnownTagsLocked(insp.Tags)
 	snap, err := s.commitLocked()
@@ -127,6 +153,177 @@ func (s *Store) CreateImageInspiration(
 	}
 	s.emit(snap)
 	return cloneInspiration(insp), nil
+}
+
+// AddInspirationImages appends one or more sub-diagrams to an existing diagram inspiration.
+func (s *Store) AddInspirationImages(inspirationID string, additions []model.DiagramImage) (model.Inspiration, error) {
+	if len(additions) == 0 {
+		return model.Inspiration{}, errors.New("请至少选择一张子图")
+	}
+
+	s.mu.Lock()
+	idx := s.inspirationIndexLocked(inspirationID)
+	if idx < 0 {
+		s.mu.Unlock()
+		return model.Inspiration{}, errors.New("未找到对应图解")
+	}
+	insp := &s.data.Inspirations[idx]
+	if insp.Kind != model.InspirationImage {
+		s.mu.Unlock()
+		return model.Inspiration{}, errors.New("仅图解卡片支持添加子图")
+	}
+	normalizeInspirationImages(insp)
+
+	nowStr := s.now().Format(time.RFC3339)
+	added := 0
+	for _, item := range additions {
+		file := strings.TrimSpace(item.File)
+		url := strings.TrimSpace(item.URL)
+		if file == "" && url == "" {
+			continue
+		}
+		insp.Images = append(insp.Images, model.DiagramImage{
+			ID:        newID("img"),
+			File:      file,
+			URL:       url,
+			Caption:   strings.TrimSpace(item.Caption),
+			CreatedAt: nowStr,
+		})
+		added++
+	}
+	if added == 0 {
+		s.mu.Unlock()
+		return model.Inspiration{}, errors.New("图片文件不能为空")
+	}
+	syncInspirationCover(insp)
+	insp.UpdatedAt = nowStr
+	updated := cloneInspiration(*insp)
+	snap, err := s.commitLocked()
+	s.mu.Unlock()
+	if err != nil {
+		return model.Inspiration{}, err
+	}
+	s.emit(snap)
+	return updated, nil
+}
+
+// UpdateInspirationImageCaption updates the optional caption of one figure in a diagram inspiration.
+func (s *Store) UpdateInspirationImageCaption(inspirationID, imageID, caption string) (model.Inspiration, error) {
+	cleanCaption := strings.TrimSpace(caption)
+
+	s.mu.Lock()
+	idx := s.inspirationIndexLocked(inspirationID)
+	if idx < 0 {
+		s.mu.Unlock()
+		return model.Inspiration{}, errors.New("未找到对应图解")
+	}
+	insp := &s.data.Inspirations[idx]
+	if insp.Kind != model.InspirationImage {
+		s.mu.Unlock()
+		return model.Inspiration{}, errors.New("仅图解卡片支持编辑子图说明")
+	}
+	normalizeInspirationImages(insp)
+	imgIdx := slices.IndexFunc(insp.Images, func(img model.DiagramImage) bool {
+		return img.ID == imageID
+	})
+	if imgIdx < 0 {
+		s.mu.Unlock()
+		return model.Inspiration{}, errors.New("未找到对应子图")
+	}
+	insp.Images[imgIdx].Caption = cleanCaption
+	if imgIdx == 0 {
+		insp.Preview.Title = cleanCaption
+	}
+	insp.UpdatedAt = s.now().Format(time.RFC3339)
+	updated := cloneInspiration(*insp)
+	snap, err := s.commitLocked()
+	s.mu.Unlock()
+	if err != nil {
+		return model.Inspiration{}, err
+	}
+	s.emit(snap)
+	return updated, nil
+}
+
+// SetInspirationCoverImage promotes the chosen sub-diagram to the front (cover) position.
+func (s *Store) SetInspirationCoverImage(inspirationID, imageID string) (model.Inspiration, error) {
+	s.mu.Lock()
+	idx := s.inspirationIndexLocked(inspirationID)
+	if idx < 0 {
+		s.mu.Unlock()
+		return model.Inspiration{}, errors.New("未找到对应图解")
+	}
+	insp := &s.data.Inspirations[idx]
+	if insp.Kind != model.InspirationImage {
+		s.mu.Unlock()
+		return model.Inspiration{}, errors.New("仅图解卡片支持调整主图")
+	}
+	normalizeInspirationImages(insp)
+	imgIdx := slices.IndexFunc(insp.Images, func(img model.DiagramImage) bool {
+		return img.ID == imageID
+	})
+	if imgIdx < 0 {
+		s.mu.Unlock()
+		return model.Inspiration{}, errors.New("未找到对应子图")
+	}
+	if imgIdx == 0 {
+		current := cloneInspiration(*insp)
+		s.mu.Unlock()
+		return current, nil
+	}
+	chosen := insp.Images[imgIdx]
+	rest := slices.Delete(slices.Clone(insp.Images), imgIdx, imgIdx+1)
+	insp.Images = append([]model.DiagramImage{chosen}, rest...)
+	syncInspirationCover(insp)
+	insp.UpdatedAt = s.now().Format(time.RFC3339)
+	updated := cloneInspiration(*insp)
+	snap, err := s.commitLocked()
+	s.mu.Unlock()
+	if err != nil {
+		return model.Inspiration{}, err
+	}
+	s.emit(snap)
+	return updated, nil
+}
+
+// RemoveInspirationImage deletes one figure from a multi-image diagram inspiration
+// and returns its cached file name so the caller can release unreferenced media.
+func (s *Store) RemoveInspirationImage(inspirationID, imageID string) (model.Inspiration, string, error) {
+	s.mu.Lock()
+	idx := s.inspirationIndexLocked(inspirationID)
+	if idx < 0 {
+		s.mu.Unlock()
+		return model.Inspiration{}, "", errors.New("未找到对应图解")
+	}
+	insp := &s.data.Inspirations[idx]
+	if insp.Kind != model.InspirationImage {
+		s.mu.Unlock()
+		return model.Inspiration{}, "", errors.New("仅图解卡片支持删除子图")
+	}
+	normalizeInspirationImages(insp)
+	if len(insp.Images) <= 1 {
+		s.mu.Unlock()
+		return model.Inspiration{}, "", errors.New("图解至少保留一张图片，若不再需要请删除整条图解")
+	}
+	imgIdx := slices.IndexFunc(insp.Images, func(img model.DiagramImage) bool {
+		return img.ID == imageID
+	})
+	if imgIdx < 0 {
+		s.mu.Unlock()
+		return model.Inspiration{}, "", errors.New("未找到对应子图")
+	}
+	removedFile := insp.Images[imgIdx].File
+	insp.Images = slices.Delete(insp.Images, imgIdx, imgIdx+1)
+	syncInspirationCover(insp)
+	insp.UpdatedAt = s.now().Format(time.RFC3339)
+	updated := cloneInspiration(*insp)
+	snap, err := s.commitLocked()
+	s.mu.Unlock()
+	if err != nil {
+		return model.Inspiration{}, "", err
+	}
+	s.emit(snap)
+	return updated, removedFile, nil
 }
 
 // UpdateInspiration edits an inspiration's note, tags, pin and tried state.
@@ -357,11 +554,43 @@ func (s *Store) nextTaskOrderLocked(blockID, date string) int {
 	return maxOrder + 1
 }
 
+func normalizeInspirationImages(insp *model.Inspiration) {
+	if insp.Kind != model.InspirationImage {
+		return
+	}
+	if len(insp.Images) == 0 && (insp.Preview.ImageFile != "" || insp.Preview.ImageURL != "") {
+		insp.Images = []model.DiagramImage{{
+			ID:        "img_cover",
+			File:      insp.Preview.ImageFile,
+			URL:       insp.Preview.ImageURL,
+			Caption:   insp.Preview.Title,
+			CreatedAt: insp.CreatedAt,
+		}}
+	}
+	for i := range insp.Images {
+		if strings.TrimSpace(insp.Images[i].ID) == "" {
+			insp.Images[i].ID = newID("img")
+		}
+	}
+	syncInspirationCover(insp)
+}
+
+func syncInspirationCover(insp *model.Inspiration) {
+	if insp.Kind != model.InspirationImage || len(insp.Images) == 0 {
+		return
+	}
+	cover := insp.Images[0]
+	insp.Preview.ImageFile = cover.File
+	insp.Preview.ImageURL = cover.URL
+	insp.Preview.Title = cover.Caption
+}
+
 func cloneInspiration(i model.Inspiration) model.Inspiration {
 	i.Tags = slices.Clone(i.Tags)
 	if i.Tags == nil {
 		i.Tags = []string{}
 	}
 	i.Preview.Topics = slices.Clone(i.Preview.Topics)
+	i.Images = slices.Clone(i.Images)
 	return i
 }

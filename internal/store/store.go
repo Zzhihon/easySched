@@ -1210,6 +1210,7 @@ func normalizeWorkspace(w model.WorkspaceSnapshot, now time.Time) model.Workspac
 		if w.Inspirations[i].Tags == nil {
 			w.Inspirations[i].Tags = []string{}
 		}
+		normalizeInspirationImages(&w.Inspirations[i])
 	}
 	if w.Prompts == nil {
 		w.Prompts = []model.Prompt{}

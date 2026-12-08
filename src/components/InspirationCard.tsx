@@ -6,6 +6,7 @@ import {
   Copy,
   ExternalLink,
   Image as ImageIcon,
+  ImagePlus,
   Lightbulb,
   Link2,
   ListPlus,
@@ -13,13 +14,16 @@ import {
   Maximize2,
   Pencil,
   Pin,
+  Plus,
   RefreshCw,
   Trash2,
+  Upload,
 } from "lucide-react";
 import type { Inspiration, ProjectBlock, UpdateInspirationInput } from "../mygo";
 import { formatNoteTime } from "../lib/dates";
 import {
   SOURCE_ACCENTS,
+  diagramImagesOf,
   displayURL,
   mediaSources,
   sourceOf,
@@ -36,13 +40,16 @@ interface InspirationCardProps {
   onDelete: (id: string) => void;
   onRefresh: (id: string) => Promise<void>;
   onOpen: (url: string) => void;
-  onZoomImage: (id: string) => void;
-  onCopyImage: (id: string) => Promise<void>;
+  onZoomImage: (id: string, imageIndex?: number) => void;
+  onCopyImage: (id: string, imageId?: string) => Promise<void>;
+  onAddSubImages: (id: string, files: File[]) => Promise<void>;
+  onPickSubImages: (id: string) => Promise<void>;
+  onCardDragChange?: (active: boolean) => void;
   onPlanTask: (id: string, blockId: string) => Promise<void>;
   onClickTag: (tag: string) => void;
 }
 
-function DiagramImage({
+function DiagramImageFrame({
   sources,
   alt,
   onClick,
@@ -100,6 +107,61 @@ function DiagramImage({
   );
 }
 
+function SubImageThumb({
+  sources,
+  alt,
+  active,
+  title,
+  onClick,
+}: {
+  sources: string[];
+  alt: string;
+  active: boolean;
+  title: string;
+  onClick: () => void;
+}) {
+  const [srcIdx, setSrcIdx] = useState(0);
+  const key = sources.join("\n");
+  useEffect(() => setSrcIdx(0), [key]);
+  const src = sources[srcIdx];
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`shrink-0 w-[54px] h-[38px] rounded-lg border overflow-hidden cursor-pointer transition-all p-0.5 ${
+        active ? "opacity-100" : "opacity-72 hover:opacity-100"
+      }`}
+      style={{
+        background: "var(--matte-light)",
+        borderColor: active ? "var(--accent-ink)" : "var(--border-hairline)",
+        boxShadow: active ? "0 0 0 2px var(--accent-soft)" : "none",
+      }}
+      title={title}
+      aria-label={title}
+      aria-pressed={active}
+    >
+      {src ? (
+        <img
+          src={src}
+          alt={alt}
+          loading="lazy"
+          draggable={false}
+          onError={() => setSrcIdx((i) => i + 1)}
+          className="w-full h-full object-contain rounded-[4px]"
+        />
+      ) : (
+        <span
+          className="w-full h-full flex items-center justify-center"
+          style={{ color: "var(--text-muted)" }}
+        >
+          <ImageIcon className="w-3 h-3" />
+        </span>
+      )}
+    </button>
+  );
+}
+
 export function InspirationCard({
   inspiration: insp,
   blocks,
@@ -111,6 +173,9 @@ export function InspirationCard({
   onOpen,
   onZoomImage,
   onCopyImage,
+  onAddSubImages,
+  onPickSubImages,
+  onCardDragChange,
   onPlanTask,
   onClickTag,
 }: InspirationCardProps) {
@@ -120,16 +185,28 @@ export function InspirationCard({
   const [copiedImg, setCopiedImg] = useState(false);
   const [planning, setPlanning] = useState(false);
   const [targetBlockId, setTargetBlockId] = useState("");
+  const [activeImgIdx, setActiveImgIdx] = useState(0);
+  const [cardDragOver, setCardDragOver] = useState(false);
+  const cardDragDepth = useRef(0);
   const cardRef = useRef<HTMLElement | null>(null);
+  const subFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const source = sourceOf(insp);
   const isImage = source === "image";
   const hasLink = Boolean(insp.url);
-  const hasLocalImage = Boolean(insp.preview.imageFile);
-  const diagramSources = mediaSources(
-    insp.preview.imageFile,
-    insp.preview.imageUrl,
-  );
+  const figures = diagramImagesOf(insp);
+  const safeImgIdx = Math.min(activeImgIdx, Math.max(0, figures.length - 1));
+  const activeFigure = figures[safeImgIdx];
+  const hasLocalImage = Boolean(activeFigure?.file || insp.preview.imageFile);
+  const activeDiagramSources = activeFigure
+    ? mediaSources(activeFigure.file, activeFigure.url)
+    : [];
+
+  useEffect(() => {
+    if (activeImgIdx >= figures.length && figures.length > 0) {
+      setActiveImgIdx(figures.length - 1);
+    }
+  }, [activeImgIdx, figures.length]);
 
   useEffect(() => {
     if (highlighted) {
@@ -172,9 +249,13 @@ export function InspirationCard({
   };
 
   const handleCopyImg = async () => {
-    await onCopyImage(insp.id);
+    await onCopyImage(insp.id, activeFigure?.id);
     setCopiedImg(true);
     window.setTimeout(() => setCopiedImg(false), 1600);
+  };
+
+  const triggerPickSubImages = () => {
+    void onPickSubImages(insp.id).catch(() => subFileInputRef.current?.click());
   };
 
   const confirmPlan = async () => {
@@ -186,23 +267,171 @@ export function InspirationCard({
   return (
     <article
       ref={cardRef}
-      className={`surface-card reveal-host rounded-2xl p-3.5 transition-[border-color,box-shadow,opacity] duration-150 hover:border-[var(--border-strong)] ${
+      onDragEnter={
+        isImage
+          ? (e) => {
+              if (!e.dataTransfer.types.includes("Files")) return;
+              e.preventDefault();
+              e.stopPropagation();
+              cardDragDepth.current += 1;
+              setCardDragOver(true);
+              onCardDragChange?.(true);
+            }
+          : undefined
+      }
+      onDragOver={
+        isImage
+          ? (e) => {
+              if (!e.dataTransfer.types.includes("Files")) return;
+              e.preventDefault();
+              e.stopPropagation();
+              e.dataTransfer.dropEffect = "copy";
+            }
+          : undefined
+      }
+      onDragLeave={
+        isImage
+          ? (e) => {
+              if (!e.dataTransfer.types.includes("Files")) return;
+              e.preventDefault();
+              e.stopPropagation();
+              cardDragDepth.current = Math.max(0, cardDragDepth.current - 1);
+              if (cardDragDepth.current === 0) {
+                setCardDragOver(false);
+                onCardDragChange?.(false);
+              }
+            }
+          : undefined
+      }
+      onDrop={
+        isImage
+          ? (e) => {
+              if (!e.dataTransfer.types.includes("Files")) return;
+              e.preventDefault();
+              e.stopPropagation();
+              cardDragDepth.current = 0;
+              setCardDragOver(false);
+              onCardDragChange?.(false);
+              const files = Array.from(e.dataTransfer.files ?? []);
+              if (files.length > 0) {
+                void onAddSubImages(insp.id, files);
+              }
+            }
+          : undefined
+      }
+      className={`relative surface-card reveal-host rounded-2xl p-3.5 transition-[border-color,box-shadow,opacity] duration-150 hover:border-[var(--border-strong)] ${
         highlighted ? "animate-inspiration-flash" : ""
       }`}
       style={{
-        borderColor: insp.pinned ? "var(--pin-border)" : undefined,
+        borderColor: cardDragOver
+          ? "var(--accent-ink)"
+          : insp.pinned
+            ? "var(--pin-border)"
+            : undefined,
+        boxShadow: cardDragOver ? "0 0 0 2px var(--accent-soft)" : undefined,
         opacity: insp.tried ? 0.8 : 1,
       }}
     >
+      {isImage && (
+        <input
+          ref={subFileInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            const files = Array.from(e.target.files ?? []);
+            e.target.value = "";
+            if (files.length > 0) {
+              void onAddSubImages(insp.id, files);
+            }
+          }}
+        />
+      )}
+
+      {cardDragOver && (
+        <div
+          className="absolute inset-1.5 z-20 rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-1.5 pointer-events-none backdrop-blur-xs animate-fade-slide"
+          style={{
+            background:
+              "color-mix(in srgb, var(--bg-surface) 90%, transparent)",
+            borderColor: "var(--accent-ink)",
+            color: "var(--accent-ink)",
+          }}
+        >
+          <Upload className="w-5 h-5" />
+          <span className="text-xs font-semibold">松开添加为子图</span>
+        </div>
+      )}
+
       {/* Architecture Diagram / Local Image Card */}
       {isImage && (
         <div className="mb-2.5 space-y-2">
-          <DiagramImage
-            sources={diagramSources}
-            alt={insp.preview.title || insp.note || "架构图解"}
-            onClick={() => onZoomImage(insp.id)}
+          <DiagramImageFrame
+            sources={activeDiagramSources}
+            alt={activeFigure?.caption || insp.preview.title || insp.note || "架构图解"}
+            onClick={() => onZoomImage(insp.id, safeImgIdx)}
           />
-          {insp.preview.title && !insp.note && (
+
+          {/* Sub-diagram thumbnail strip (shown when a diagram has multiple figures) */}
+          {figures.length > 1 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+              {figures.map((fig, idx) => (
+                <SubImageThumb
+                  key={fig.id}
+                  sources={mediaSources(fig.file, fig.url)}
+                  alt={fig.caption || `图 ${idx + 1}`}
+                  active={idx === safeImgIdx}
+                  title={
+                    fig.caption
+                      ? `${fig.caption}（点击切换，再点放大）`
+                      : `图 ${idx + 1}（点击切换，再点放大）`
+                  }
+                  onClick={() => {
+                    if (idx === safeImgIdx) {
+                      onZoomImage(insp.id, idx);
+                    } else {
+                      setActiveImgIdx(idx);
+                    }
+                  }}
+                />
+              ))}
+              <button
+                type="button"
+                onClick={triggerPickSubImages}
+                className="shrink-0 w-[38px] h-[38px] rounded-lg border border-dashed flex items-center justify-center cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
+                style={{
+                  borderColor: "var(--border-strong)",
+                  color: "var(--text-muted)",
+                }}
+                title="继续添加子图（选文件，或直接拖入图片到卡片）"
+                aria-label="添加子图"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Active sub-diagram caption (or single-image title when note is empty) */}
+          {figures.length > 1 ? (
+            <div
+              className="flex items-center gap-1.5 text-[11.5px] font-medium leading-snug"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              <span
+                className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold tabular-nums"
+                style={{
+                  background: "var(--bg-subtle)",
+                  color: "var(--text-muted)",
+                }}
+              >
+                图 {safeImgIdx + 1}/{figures.length}
+              </span>
+              {activeFigure?.caption && (
+                <span className="truncate">{activeFigure.caption}</span>
+              )}
+            </div>
+          ) : activeFigure?.caption && !insp.note ? (
             <div className="flex items-center gap-1.5 text-[12.5px] font-semibold leading-snug">
               <ImageIcon
                 className="w-3.5 h-3.5 shrink-0"
@@ -212,10 +441,10 @@ export function InspirationCard({
                 className="truncate"
                 style={{ color: "var(--text-primary)" }}
               >
-                {insp.preview.title}
+                {activeFigure.caption}
               </span>
             </div>
-          )}
+          ) : null}
         </div>
       )}
 
@@ -341,14 +570,16 @@ export function InspirationCard({
         >
           {isImage ? (
             <span
-              className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium"
+              className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium tabular-nums"
               style={{
                 background: `${SOURCE_ACCENTS.image}1f`,
                 color: SOURCE_ACCENTS.image,
               }}
             >
               <ImageIcon className="w-2.5 h-2.5" />
-              <span>图解</span>
+              <span>
+                {figures.length > 1 ? `图解 · ${figures.length} 张` : "图解"}
+              </span>
             </span>
           ) : (
             <button
@@ -383,6 +614,18 @@ export function InspirationCard({
         </div>
 
         <div className="reveal-on-hover flex items-center gap-0.5">
+          {isImage && (
+            <button
+              type="button"
+              onClick={triggerPickSubImages}
+              className="btn btn-xs btn-icon"
+              style={{ color: "var(--accent-ink)" }}
+              title="添加子图（选文件，或直接把图片拖到卡片上）"
+              aria-label="添加子图"
+            >
+              <ImagePlus className="w-3 h-3" />
+            </button>
+          )}
           {hasLocalImage && (
             <button
               type="button"

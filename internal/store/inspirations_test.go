@@ -186,3 +186,87 @@ func TestCreateImageInspiration(t *testing.T) {
 		t.Fatalf("reload failed: %v", err)
 	}
 }
+
+func TestDiagramSubImagesLifecycle(t *testing.T) {
+	s := openTestStore(t)
+
+	// Create a diagram with initial cover + 1 extra sub-diagram.
+	diag, err := s.CreateImageInspiration(
+		"img_cover.png",
+		"整体分层架构",
+		"网关控制面与执行面解耦 #架构",
+		"https://example.com/gw",
+		nil,
+		model.DiagramImage{File: "img_seq.png", Caption: "请求时序图"},
+	)
+	if err != nil {
+		t.Fatalf("CreateImageInspiration with extras: %v", err)
+	}
+	if len(diag.Images) != 2 || diag.Images[0].File != "img_cover.png" || diag.Images[1].File != "img_seq.png" {
+		t.Fatalf("unexpected initial images: %+v", diag.Images)
+	}
+
+	// Append a third sub-diagram.
+	diag, err = s.AddInspirationImages(diag.ID, []model.DiagramImage{
+		{File: "img_storage.png", Caption: "存储与容灾"},
+	})
+	if err != nil || len(diag.Images) != 3 {
+		t.Fatalf("AddInspirationImages: %+v, %v", diag.Images, err)
+	}
+
+	// Edit sub-diagram caption.
+	thirdID := diag.Images[2].ID
+	diag, err = s.UpdateInspirationImageCaption(diag.ID, thirdID, "存储主从与缓存一致性")
+	if err != nil || diag.Images[2].Caption != "存储主从与缓存一致性" {
+		t.Fatalf("UpdateInspirationImageCaption: %+v, %v", diag.Images, err)
+	}
+
+	// Promote third sub-diagram to cover; Preview.ImageFile & Title must sync.
+	diag, err = s.SetInspirationCoverImage(diag.ID, thirdID)
+	if err != nil {
+		t.Fatalf("SetInspirationCoverImage: %v", err)
+	}
+	if diag.Images[0].ID != thirdID || diag.Preview.ImageFile != "img_storage.png" || diag.Preview.Title != "存储主从与缓存一致性" {
+		t.Fatalf("cover not synced after promote: preview=%+v images=%+v", diag.Preview, diag.Images)
+	}
+
+	// Removing the cover promotes the next image and returns the removed file.
+	diag, removedFile, err := s.RemoveInspirationImage(diag.ID, thirdID)
+	if err != nil || removedFile != "img_storage.png" || len(diag.Images) != 2 || diag.Preview.ImageFile != "img_cover.png" {
+		t.Fatalf("RemoveInspirationImage cover: file=%q preview=%+v images=%+v err=%v", removedFile, diag.Preview, diag.Images, err)
+	}
+
+	// Remove down to 1 image, then removing the last image must fail cleanly.
+	diag, _, err = s.RemoveInspirationImage(diag.ID, diag.Images[1].ID)
+	if err != nil || len(diag.Images) != 1 {
+		t.Fatalf("RemoveInspirationImage second: %+v, %v", diag.Images, err)
+	}
+	if _, _, err := s.RemoveInspirationImage(diag.ID, diag.Images[0].ID); err == nil {
+		t.Error("expected error when removing the last remaining diagram image")
+	}
+
+	// Legacy single-image entry (without Images slice) normalizes on reload.
+	s.mu.Lock()
+	s.data.Inspirations = append(s.data.Inspirations, model.Inspiration{
+		ID:        "isp_legacy",
+		Kind:      model.InspirationImage,
+		Tags:      []string{},
+		Preview:   model.LinkPreview{State: model.PreviewReady, Title: "legacy", ImageFile: "img_old.png"},
+		CreatedAt: "2026-12-04T09:00:00+08:00",
+		UpdatedAt: "2026-12-04T09:00:00+08:00",
+	})
+	if err := s.saveLocked(); err != nil {
+		s.mu.Unlock()
+		t.Fatal(err)
+	}
+	s.mu.Unlock()
+
+	reopened, err := Open(s.FilePath())
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	legacy, ok := reopened.Inspiration("isp_legacy")
+	if !ok || len(legacy.Images) != 1 || legacy.Images[0].File != "img_old.png" || legacy.Images[0].Caption != "legacy" {
+		t.Fatalf("legacy image did not normalize: %+v", legacy)
+	}
+}

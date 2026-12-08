@@ -85,7 +85,7 @@ export function QuickPanel() {
   const [clipboardImage, setClipboardImage] = useState<ClipboardImageInfo>({
     hasImage: false,
   });
-  const [stagedImage, setStagedImage] = useState<StagedImage | null>(null);
+  const [stagedImages, setStagedImages] = useState<StagedImage[]>([]);
   const [promptTitle, setPromptTitle] = useState("");
   const [text, setText] = useState("");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
@@ -168,7 +168,7 @@ export function QuickPanel() {
   const finishSave = () => {
     setText("");
     setPromptTitle("");
-    setStagedImage(null);
+    setStagedImages([]);
     setSelectedTags([]);
     setReminderTime("");
     setSavedFlash(true);
@@ -198,18 +198,29 @@ export function QuickPanel() {
   const handleSubmit = async (collectLink = "") => {
     if (submitting) return;
 
-    // Pasted diagram image takes priority when staged.
-    if (stagedImage && !collectLink) {
+    // Pasted diagram image(s) take priority when staged.
+    if (stagedImages.length > 0 && !collectLink) {
       setSubmitting(true);
       try {
         if (inDesktopRuntime()) {
-          await AppService.createImageInspiration({
-            dataBase64: stagedImage.dataUrl,
-            mimeType: stagedImage.mimeType,
-            title: stagedImage.title,
-            note: text.trim(),
-            tags: selectedTags,
-          });
+          const [first, ...rest] = stagedImages;
+          if (first) {
+            await AppService.createImageInspiration({
+              dataBase64: first.dataUrl,
+              mimeType: first.mimeType,
+              title: first.title,
+              note: text.trim(),
+              tags: selectedTags,
+              extraImages:
+                rest.length > 0
+                  ? rest.map((img) => ({
+                      dataBase64: img.dataUrl,
+                      mimeType: img.mimeType,
+                      caption: img.title,
+                    }))
+                  : undefined,
+            });
+          }
         }
         finishSave();
       } finally {
@@ -281,7 +292,8 @@ export function QuickPanel() {
     return workspace?.knownTags ?? [];
   }, [mode, workspace?.prompts, workspace?.knownTags]);
 
-  const canSubmit = Boolean(stagedImage || text.trim()) && !submitting;
+  const hasStagedImages = stagedImages.length > 0;
+  const canSubmit = Boolean(hasStagedImages || text.trim()) && !submitting;
 
   return (
     <div
@@ -423,8 +435,10 @@ export function QuickPanel() {
             if (pastedImages.length > 0) {
               e.preventDefault();
               setMode("inspiration");
-              void readImageFileAsDataURL(pastedImages[0]!).then(
-                setStagedImage,
+              void Promise.all(
+                pastedImages.map((f) => readImageFileAsDataURL(f)),
+              ).then(
+                (items) => setStagedImages((prev) => [...prev, ...items]),
                 () => {},
               );
               return;
@@ -440,44 +454,62 @@ export function QuickPanel() {
           }}
           autoFocus
           placeholder={
-            stagedImage
-              ? "为这张架构图写一句备注或 #标签（也可直接回车保存）"
+            hasStagedImages
+              ? "为这组架构图写一句说明或 #标签（可继续 ⌘V 追加子图，Enter 一起保存）"
               : activeMode.placeholder
           }
           className="flex-1 min-h-0 w-full text-[14px] leading-relaxed bg-transparent outline-none resize-none placeholder:text-[var(--text-muted)]"
           style={{ color: "var(--text-primary)" }}
         />
 
-        {/* Staged pasted image preview chip */}
-        {stagedImage && (
-          <div
-            className="mt-1.5 inline-flex items-center gap-2 self-start p-1 pr-2 rounded-xl border animate-fade-slide"
-            style={{
-              background: "var(--bg-subtle)",
-              borderColor: "var(--border-hairline)",
-            }}
-          >
-            <img
-              src={stagedImage.dataUrl}
-              alt="待保存图解"
-              className="w-8 h-8 rounded-lg object-cover bg-white"
-            />
+        {/* Staged pasted image preview strip */}
+        {hasStagedImages && (
+          <div className="mt-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 animate-fade-slide">
+            {stagedImages.map((img, idx) => (
+              <div
+                key={`${img.title}_${idx}`}
+                className="relative shrink-0 inline-flex items-center gap-1.5 p-1 pr-1.5 rounded-xl border"
+                style={{
+                  background: "var(--bg-subtle)",
+                  borderColor: "var(--border-hairline)",
+                }}
+              >
+                <img
+                  src={img.dataUrl}
+                  alt={img.title || `图 ${idx + 1}`}
+                  className="w-8 h-8 rounded-lg object-contain"
+                  style={{ background: "var(--matte-light)" }}
+                />
+                {stagedImages.length === 1 && (
+                  <span
+                    className="text-[11.5px] font-medium max-w-[160px] truncate"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    {img.title || "已粘贴剪贴板图片"}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStagedImages((prev) => prev.filter((_, i) => i !== idx))
+                  }
+                  className="p-0.5 rounded hover:bg-[var(--bg-hover)] cursor-pointer"
+                  style={{ color: "var(--text-muted)" }}
+                  title="移除此图"
+                  aria-label="移除已粘贴的图片"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
             <span
-              className="text-[11.5px] font-medium max-w-[200px] truncate"
-              style={{ color: "var(--text-primary)" }}
-            >
-              {stagedImage.title || "已粘贴剪贴板图片"}
-            </span>
-            <button
-              type="button"
-              onClick={() => setStagedImage(null)}
-              className="p-0.5 rounded hover:bg-[var(--bg-hover)] cursor-pointer"
+              className="shrink-0 text-[11px] tabular-nums ml-0.5"
               style={{ color: "var(--text-muted)" }}
-              title="移除图片"
-              aria-label="移除已粘贴的图片"
             >
-              <X className="w-3 h-3" />
-            </button>
+              {stagedImages.length > 1
+                ? `共 ${stagedImages.length} 张（可继续 ⌘V 加子图）`
+                : "可继续 ⌘V 追加子图"}
+            </span>
           </div>
         )}
 
@@ -589,7 +621,7 @@ export function QuickPanel() {
           background: "var(--bg-sidebar)",
         }}
       >
-        {clipboardImage.hasImage && !stagedImage && !savedFlash ? (
+        {clipboardImage.hasImage && !hasStagedImages && !savedFlash ? (
           <button
             type="button"
             onClick={() => void handleCollectClipboardImage()}
@@ -611,7 +643,7 @@ export function QuickPanel() {
               </span>
             )}
           </button>
-        ) : clipboardLink && !stagedImage && !savedFlash ? (
+        ) : clipboardLink && !hasStagedImages && !savedFlash ? (
           <button
             type="button"
             onClick={() => void handleSubmit(clipboardLink)}
@@ -660,7 +692,7 @@ export function QuickPanel() {
           >
             <Check className="w-3.5 h-3.5" />
             <span>
-              {stagedImage
+              {hasStagedImages
                 ? "已收图解"
                 : mode === "inspiration"
                   ? "已收藏"
@@ -677,7 +709,13 @@ export function QuickPanel() {
             className="btn btn-sm btn-primary"
           >
             <SendHorizontal className="w-3.5 h-3.5" />
-            <span>{stagedImage ? "收入图解" : activeMode.submitLabel}</span>
+            <span>
+              {hasStagedImages
+                ? stagedImages.length > 1
+                  ? `收入图解 (${stagedImages.length})`
+                  : "收入图解"
+                : activeMode.submitLabel}
+            </span>
           </button>
         )}
       </div>

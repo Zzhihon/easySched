@@ -402,51 +402,87 @@ func (a *AppService) ClipboardImage() model.ClipboardImageInfo {
 	return model.ClipboardImageInfo{}
 }
 
-// CreateImageInspirationFromClipboard reads the image on the system clipboard
-// and saves it as a diagram inspiration with an optional note and #tags.
-func (a *AppService) CreateImageInspirationFromClipboard(in model.CreateClipboardImageInput) (model.Inspiration, error) {
-	svc, err := a.requireInspirations()
-	if err != nil {
-		return model.Inspiration{}, err
-	}
+// readClipboardImages saves any image(s) currently on the system clipboard into
+// the local media cache (supporting both Finder-copied image files and raw PNG screenshots).
+func (s *inspirationService) readClipboardImages() (images []model.DiagramImage, savedFiles []string, err error) {
 	formats := mygo.Clipboard.Formats()
 	if slices.Contains(formats, transfer.FileList) || slices.Contains(formats, transfer.URIList) {
 		if files, fileErr := mygo.Clipboard.ReadFiles(); fileErr == nil {
 			for _, f := range files {
-				if linkpreview.IsSupportedImageExt(f) {
-					saved, saveErr := svc.media.SaveFile(f)
-					if saveErr != nil {
-						return model.Inspiration{}, saveErr
-					}
-					base := filepath.Base(f)
-					title := strings.TrimSuffix(base, filepath.Ext(base))
-					insp, createErr := svc.store.CreateImageInspiration(saved, title, in.Note, "", in.Tags)
-					if createErr != nil {
-						svc.releaseMedia(model.LinkPreview{ImageFile: saved})
-						return model.Inspiration{}, createErr
-					}
-					return insp, nil
+				if !linkpreview.IsSupportedImageExt(f) {
+					continue
 				}
+				saved, saveErr := s.media.SaveFile(f)
+				if saveErr != nil {
+					s.releaseMediaFiles(savedFiles...)
+					return nil, nil, saveErr
+				}
+				base := filepath.Base(f)
+				caption := strings.TrimSuffix(base, filepath.Ext(base))
+				savedFiles = append(savedFiles, saved)
+				images = append(images, model.DiagramImage{
+					File:    saved,
+					Caption: caption,
+				})
+			}
+			if len(images) > 0 {
+				return images, savedFiles, nil
 			}
 		}
 	}
 	if slices.Contains(formats, transfer.PNG) {
 		data, readErr := mygo.Clipboard.ReadFormat(transfer.PNG)
 		if readErr != nil {
-			return model.Inspiration{}, readErr
+			return nil, nil, readErr
 		}
-		saved, saveErr := svc.media.SaveBytes(data, "image/png")
+		saved, saveErr := s.media.SaveBytes(data, "image/png")
 		if saveErr != nil {
-			return model.Inspiration{}, saveErr
+			return nil, nil, saveErr
 		}
-		insp, createErr := svc.store.CreateImageInspiration(saved, "", in.Note, "", in.Tags)
-		if createErr != nil {
-			svc.releaseMedia(model.LinkPreview{ImageFile: saved})
-			return model.Inspiration{}, createErr
-		}
-		return insp, nil
+		savedFiles = append(savedFiles, saved)
+		images = append(images, model.DiagramImage{File: saved})
+		return images, savedFiles, nil
 	}
-	return model.Inspiration{}, errors.New("剪贴板里当前没有图片")
+	return nil, nil, errors.New("剪贴板里当前没有图片")
+}
+
+// CreateImageInspirationFromClipboard reads the image(s) on the system clipboard
+// and saves them as a diagram inspiration with an optional note and #tags.
+func (a *AppService) CreateImageInspirationFromClipboard(in model.CreateClipboardImageInput) (model.Inspiration, error) {
+	svc, err := a.requireInspirations()
+	if err != nil {
+		return model.Inspiration{}, err
+	}
+	images, savedFiles, err := svc.readClipboardImages()
+	if err != nil {
+		return model.Inspiration{}, err
+	}
+	first := images[0]
+	insp, createErr := svc.store.CreateImageInspiration(first.File, first.Caption, in.Note, "", in.Tags, images[1:]...)
+	if createErr != nil {
+		svc.releaseMediaFiles(savedFiles...)
+		return model.Inspiration{}, createErr
+	}
+	return insp, nil
+}
+
+// AddClipboardImageToInspiration reads image(s) from the system clipboard and
+// appends them as sub-diagrams to an existing diagram inspiration.
+func (a *AppService) AddClipboardImageToInspiration(inspirationID string) (model.Inspiration, error) {
+	svc, err := a.requireInspirations()
+	if err != nil {
+		return model.Inspiration{}, err
+	}
+	images, savedFiles, err := svc.readClipboardImages()
+	if err != nil {
+		return model.Inspiration{}, err
+	}
+	updated, addErr := svc.store.AddInspirationImages(inspirationID, images)
+	if addErr != nil {
+		svc.releaseMediaFiles(savedFiles...)
+		return model.Inspiration{}, addErr
+	}
+	return updated, nil
 }
 
 func resolveInspirationMediaFile(insp model.Inspiration, imageID string) string {

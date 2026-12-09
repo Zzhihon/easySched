@@ -15,6 +15,7 @@ import type {
   CreateImageInspirationInput,
   CreatePromptInput,
   DiagramImage,
+  IntegrationStatus,
   ProjectBlock,
   Prompt,
   SystemStatus,
@@ -29,6 +30,7 @@ import type {
 } from "../mygo";
 import {
   AppService,
+  createBrowserPreviewIntegrationStatus,
   createBrowserPreviewSnapshot,
   createBrowserPreviewStatus,
   createBrowserPreviewUpdateStatus,
@@ -136,6 +138,8 @@ export function MainApp() {
   const [workspace, setWorkspace] = useState<WorkspaceSnapshot | null>(null);
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
+  const [integrationStatus, setIntegrationStatus] =
+    useState<IntegrationStatus | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>(todayKey);
   const [dateTransitionDir, setDateTransitionDir] = useState<
     "prev" | "next" | null
@@ -244,18 +248,21 @@ export function MainApp() {
         setWorkspace(createBrowserPreviewSnapshot());
         setSystemStatus(createBrowserPreviewStatus());
         setUpdateStatus(createBrowserPreviewUpdateStatus());
+        setIntegrationStatus(createBrowserPreviewIntegrationStatus());
         return;
       }
       try {
-        const [snap, status, update] = await Promise.all([
+        const [snap, status, update, integ] = await Promise.all([
           AppService.getWorkspace(),
           AppService.getSystemStatus(),
           AppService.getUpdateStatus(),
+          AppService.getIntegrationStatus(),
         ]);
         if (!mounted) return;
         setWorkspace(snap);
         setSystemStatus(status);
         setUpdateStatus(update);
+        setIntegrationStatus(integ);
       } catch (err) {
         console.error("load workspace failed:", err);
       }
@@ -811,6 +818,57 @@ export function MainApp() {
     }
   };
 
+  const handlePasteClipboardNewCard = async (): Promise<boolean> => {
+    if (!inDesktopRuntime()) return false;
+    try {
+      const info = await AppService.clipboardImage();
+      if (!info.hasImage) return false;
+      const created = await AppService.createImageInspirationFromClipboard({});
+      const count = created.images?.length ?? 1;
+      pushToast({
+        title: count > 1 ? `已收入图解（共 ${count} 张）` : "已收入图解",
+      });
+      return true;
+    } catch (err) {
+      pushToast({ title: "没能保存剪贴板图片", body: errorMessage(err) });
+      return true;
+    }
+  };
+
+  const handlePasteClipboardSubImage = async (
+    inspirationId: string,
+    notifyEmpty = false,
+  ): Promise<boolean> => {
+    if (!inDesktopRuntime()) {
+      if (notifyEmpty) {
+        pushToast({ title: "请直接按 ⌘V 粘贴图片（预览模式）" });
+      }
+      return false;
+    }
+    try {
+      const info = await AppService.clipboardImage();
+      if (!info.hasImage) {
+        if (notifyEmpty) {
+          pushToast({ title: "剪贴板里当前没有图片" });
+        }
+        return false;
+      }
+      const before =
+        workspace?.inspirations.find((i) => i.id === inspirationId)?.images
+          ?.length ?? 1;
+      const updated =
+        await AppService.addClipboardImageToInspiration(inspirationId);
+      const added = Math.max(1, (updated.images?.length ?? before + 1) - before);
+      pushToast({
+        title: added === 1 ? "已追加 1 张子图" : `已追加 ${added} 张子图`,
+      });
+      return true;
+    } catch (err) {
+      pushToast({ title: "粘贴子图失败", body: errorMessage(err) });
+      return true;
+    }
+  };
+
   const handlePickImageInspirations = async () => {
     if (!inDesktopRuntime()) {
       // Throw so InspirationBoard opens its browser <input type="file"> fallback.
@@ -1239,6 +1297,64 @@ export function MainApp() {
     setUpdateStatus(await AppService.setAutomaticUpdateChecks(on));
   };
 
+  useEffect(() => {
+    if (!remindersOpen || !inDesktopRuntime()) return;
+    void AppService.getIntegrationStatus().then(setIntegrationStatus, () => {});
+  }, [remindersOpen]);
+
+  const handleInstallCLI = async (withAlias: boolean) => {
+    if (!inDesktopRuntime()) {
+      pushToast({ title: "已安装 CLI 软链（预览模式）" });
+      return;
+    }
+    try {
+      const next = await AppService.installCLI(withAlias);
+      setIntegrationStatus(next);
+      pushToast({
+        title: "已安装命令行工具",
+        body: withAlias
+          ? "可在终端直接使用 schednautix 与 easysched"
+          : "可在终端直接使用 schednautix",
+      });
+    } catch (err) {
+      pushToast({ title: "安装 CLI 失败", body: errorMessage(err) });
+    }
+  };
+
+  const handleInstallSkill = async () => {
+    if (!inDesktopRuntime()) {
+      pushToast({ title: "已安装 Skill（预览模式）" });
+      return;
+    }
+    try {
+      const next = await AppService.installSkill();
+      setIntegrationStatus(next);
+      pushToast({
+        title: "已安装 Agent Skill",
+        body: next.skillPath,
+      });
+    } catch (err) {
+      pushToast({ title: "安装 Skill 失败", body: errorMessage(err) });
+    }
+  };
+
+  const handleCopyMCPConfig = async () => {
+    if (!inDesktopRuntime()) {
+      const cfg = integrationStatus?.mcpConfigJson ?? "";
+      if (cfg && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(cfg).catch(() => {});
+      }
+      pushToast({ title: "已复制 MCP 配置 JSON" });
+      return;
+    }
+    try {
+      await AppService.copyMCPConfig();
+      pushToast({ title: "已复制 MCP 配置 JSON" });
+    } catch (err) {
+      pushToast({ title: "复制 MCP 配置失败", body: errorMessage(err) });
+    }
+  };
+
   const handleToggleTagFilter = (tag: string) => {
     setActiveTagFilter((curr) =>
       curr && curr.toLowerCase() === tag.toLowerCase() ? null : tag,
@@ -1365,6 +1481,8 @@ export function MainApp() {
             onCreate={handleCreateInspiration}
             onCreateImage={handleCreateImageInspiration}
             onAddSubImages={handleAddSubImages}
+            onPasteClipboardNewCard={handlePasteClipboardNewCard}
+            onPasteClipboardSubImage={handlePasteClipboardSubImage}
             onPickImages={handlePickImageInspirations}
             onPickSubImages={handlePickSubImages}
             onUpdateImageCaption={handleUpdateImageCaption}
@@ -1646,6 +1764,7 @@ export function MainApp() {
         rolloverMode={rolloverMode}
         systemStatus={systemStatus}
         updateStatus={updateStatus}
+        integrationStatus={integrationStatus}
         onClose={() => setRemindersOpen(false)}
         onUpsertReminder={handleUpsertReminder}
         onToggleReminder={handleToggleReminder}
@@ -1658,6 +1777,9 @@ export function MainApp() {
         onExportBackup={handleExportBackup}
         onCheckForUpdates={handleCheckForUpdates}
         onSetAutomaticUpdateChecks={handleSetAutomaticUpdateChecks}
+        onInstallCLI={handleInstallCLI}
+        onInstallSkill={handleInstallSkill}
+        onCopyMCPConfig={handleCopyMCPConfig}
       />
 
       <DeleteBlockDialog

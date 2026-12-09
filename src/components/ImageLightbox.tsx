@@ -37,6 +37,7 @@ interface ImageLightboxProps {
   onCopyImage: (id: string, imageId?: string) => Promise<void>;
   onRevealMedia: (id: string, imageId?: string) => Promise<void>;
   onAddSubImages: (id: string, files: File[]) => Promise<void>;
+  onPasteClipboardSubImage: (id: string) => Promise<boolean>;
   onPickSubImages: (id: string) => Promise<void>;
   onUpdateImageCaption: (
     id: string,
@@ -123,6 +124,7 @@ export function ImageLightbox({
   onCopyImage,
   onRevealMedia,
   onAddSubImages,
+  onPasteClipboardSubImage,
   onPickSubImages,
   onUpdateImageCaption,
   onSetCoverImage,
@@ -154,6 +156,8 @@ export function ImageLightbox({
   const dropDepth = useRef(0);
   const prevFigureCount = useRef(figures.length);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const pasteTrapRef = useRef<HTMLTextAreaElement | null>(null);
+  const lastPasteAt = useRef(0);
 
   const sources = activeFigure
     ? mediaSources(activeFigure.file, activeFigure.url)
@@ -226,6 +230,13 @@ export function ImageLightbox({
     }
   };
 
+  // Focus invisible editable trap while Lightbox is open so macOS WKWebView's
+  // Edit -> Paste (⌘V) always dispatches a DOM paste event without a system beep.
+  useEffect(() => {
+    if (!isDiagram || editingCaption) return;
+    pasteTrapRef.current?.focus({ preventScroll: true });
+  }, [current?.id, isDiagram, editingCaption]);
+
   // Keyboard shortcuts
   useEffect(() => {
     if (!current) return;
@@ -233,10 +244,25 @@ export function ImageLightbox({
       const target = e.target as HTMLElement | null;
       const typing =
         target &&
+        target.dataset.pasteTrap !== "true" &&
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
           target.isContentEditable);
       if (typing) return;
+
+      if (
+        isDiagram &&
+        (e.metaKey || e.ctrlKey) &&
+        !e.altKey &&
+        !e.shiftKey &&
+        e.key.toLowerCase() === "v"
+      ) {
+        window.setTimeout(() => {
+          if (Date.now() - lastPasteAt.current < 260) return;
+          void pasteNativeRef.current(current.id);
+        }, 60);
+        return;
+      }
 
       if (e.key === "Escape") {
         e.preventDefault();
@@ -278,23 +304,30 @@ export function ImageLightbox({
   // ⌘V paste while viewing a diagram appends the pasted screenshot(s) as sub-diagrams.
   const addSubRef = useRef(onAddSubImages);
   addSubRef.current = onAddSubImages;
+  const pasteNativeRef = useRef(onPasteClipboardSubImage);
+  pasteNativeRef.current = onPasteClipboardSubImage;
   useEffect(() => {
     if (!current || !isDiagram) return;
     const onPaste = (e: ClipboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (
         target &&
+        target.dataset.pasteTrap !== "true" &&
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
           target.isContentEditable)
       ) {
         return;
       }
+      lastPasteAt.current = Date.now();
       const pasted = extractClipboardImages(e.clipboardData);
-      if (pasted.length === 0) return;
       e.preventDefault();
       e.stopPropagation();
-      void addSubRef.current(current.id, pasted);
+      void pasteNativeRef.current(current.id).then((handled) => {
+        if (!handled && pasted.length > 0) {
+          void addSubRef.current(current.id, pasted);
+        }
+      });
     };
     window.addEventListener("paste", onPaste, true);
     return () => window.removeEventListener("paste", onPaste, true);
@@ -425,20 +458,32 @@ export function ImageLightbox({
       }
     >
       {isDiagram && (
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          multiple
-          className="hidden"
-          onChange={(e) => {
-            const files = Array.from(e.target.files ?? []);
-            e.target.value = "";
-            if (files.length > 0) {
-              void onAddSubImages(current.id, files);
-            }
-          }}
-        />
+        <>
+          <textarea
+            ref={pasteTrapRef}
+            data-paste-trap="true"
+            aria-hidden
+            tabIndex={-1}
+            onChange={(e) => {
+              e.currentTarget.value = "";
+            }}
+            className="fixed top-0 left-0 w-px h-px opacity-0 pointer-events-none resize-none"
+          />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? []);
+              e.target.value = "";
+              if (files.length > 0) {
+                void onAddSubImages(current.id, files);
+              }
+            }}
+          />
+        </>
       )}
 
       {/* Drop overlay inside Lightbox */}

@@ -15,6 +15,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/updater"
 
+	"schednautix/internal/cli"
+	"schednautix/internal/ipc"
 	"schednautix/internal/model"
 	"schednautix/internal/scheduler"
 	"schednautix/internal/store"
@@ -38,6 +40,7 @@ type AppService struct {
 	store          *store.Store
 	sched          *scheduler.Scheduler
 	inspirations   *inspirationService
+	ipcServer      *ipc.Server
 	mainWin        *mygo.Window
 	quickPanel     *mygo.Window
 	tray           *mygo.Tray
@@ -493,7 +496,7 @@ func currentUpdateStatus() model.UpdateStatus {
 }
 
 func (a *AppService) initRuntime() error {
-	dir, err := mygo.App.Path(mygo.PathUserData)
+	dir, err := resolveUserDataDir()
 	if err != nil {
 		return fmt.Errorf("resolve user data dir: %w", err)
 	}
@@ -553,6 +556,9 @@ func (a *AppService) initRuntime() error {
 	})
 
 	sched.Start()
+	if err := a.startIPC(dir); err != nil {
+		log.Printf("ipc server warning: %v", err)
+	}
 	go inspirations.resumePending()
 	return nil
 }
@@ -821,6 +827,17 @@ func applyTheme(mode model.ThemeMode) {
 }
 
 func main() {
+	// Headless CLI & MCP stdio mode: handle before touching AppKit or single-instance locks.
+	if os.Getenv("MYGO_GENERATE") == "" && cli.ShouldHandle(os.Args[1:]) {
+		dataDir, _ := resolveUserDataDir()
+		os.Exit(cli.Run(os.Args[1:], cli.Env{
+			Version:    mygo.App.Version(),
+			DataDir:    dataDir,
+			Executable: cli.ResolveExecutable(),
+			SkillMD:    embeddedSkillMD,
+		}))
+	}
+
 	svc := &AppService{}
 	mygo.Bind(svc)
 	// Sparkle-style update window: checks GitHub Releases after launch and daily, installs signed updates.
@@ -853,6 +870,7 @@ func main() {
 		if sched != nil {
 			sched.Stop()
 		}
+		svc.stopIPC()
 	})
 	mygo.App.OnQuitCanceled(func() {
 		svc.mu.Lock()

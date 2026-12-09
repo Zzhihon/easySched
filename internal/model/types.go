@@ -443,3 +443,19 @@ type SystemStatus struct {
 	ShortcutActive         bool   `json:"shortcutActive"`
 	ShortcutError          string `json:"shortcutError,omitempty"`
 }
+
+// IntegrationStatus reports local CLI symlink, Agent Skill, IPC socket and MCP config state.
+type IntegrationStatus struct {
+	ExecutablePath  string `json:"executablePath"`
+	CLIPath         string `json:"cliPath"`
+	CLIInstalled    bool   `json:"cliInstalled"`
+	CLIPointsHere   bool   `json:"cliPointsHere"`
+	AliasPath       string `json:"aliasPath"`
+	AliasInstalled  bool   `json:"aliasInstalled"`
+	AliasPointsHere bool   `json:"aliasPointsHere"`
+	SkillPath       string `json:"skillPath"`
+	SkillInstalled  bool   `json:"skillInstalled"`
+	IPCSocketPath   string `json:"ipcSocketPath"`
+	IPCActive       bool   `json:"ipcActive"`
+	MCPConfigJSON   string `json:"mcpConfigJson"`
+}

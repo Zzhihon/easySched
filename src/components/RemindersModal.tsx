@@ -2,9 +2,13 @@ import { useEffect, useState } from "react";
 import {
   Bell,
   BellRing,
+  Check,
+  Copy,
   Download,
   FolderOpen,
   SlidersHorizontal,
+  Sparkles,
+  Terminal,
   Pencil,
   Plus,
   RefreshCw,
@@ -12,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import type {
+  IntegrationStatus,
   SystemStatus,
   TagReminder,
   UpdateStatus,
@@ -32,6 +37,7 @@ interface RemindersModalProps {
   rolloverMode: string;
   systemStatus: SystemStatus | null;
   updateStatus: UpdateStatus | null;
+  integrationStatus: IntegrationStatus | null;
   onClose: () => void;
   onUpsertReminder: (input: UpsertTagReminderInput) => Promise<void>;
   onToggleReminder: (id: string, enabled: boolean) => Promise<void>;
@@ -44,6 +50,9 @@ interface RemindersModalProps {
   onExportBackup: () => Promise<void>;
   onCheckForUpdates: () => Promise<void>;
   onSetAutomaticUpdateChecks: (on: boolean) => Promise<void>;
+  onInstallCLI: (withAlias: boolean) => Promise<void>;
+  onInstallSkill: () => Promise<void>;
+  onCopyMCPConfig: () => Promise<void>;
 }
 
 function formatCheckTime(iso: string): string {
@@ -80,6 +89,7 @@ export function RemindersModal({
   rolloverMode,
   systemStatus,
   updateStatus,
+  integrationStatus,
   onClose,
   onUpsertReminder,
   onToggleReminder,
@@ -92,8 +102,15 @@ export function RemindersModal({
   onExportBackup,
   onCheckForUpdates,
   onSetAutomaticUpdateChecks,
+  onInstallCLI,
+  onInstallSkill,
+  onCopyMCPConfig,
 }: RemindersModalProps) {
   const [tab, setTab] = useState<"reminders" | "settings">("reminders");
+  const [copiedMcp, setCopiedMcp] = useState(false);
+  const [showMcpJson, setShowMcpJson] = useState(false);
+  const [installingCli, setInstallingCli] = useState(false);
+  const [installingSkill, setInstallingSkill] = useState(false);
 
   // Reminder form state
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
@@ -680,6 +697,175 @@ export function RemindersModal({
                       <p className="settings-row-desc mt-2">
                         {shortcutMsg || systemStatus?.shortcutError}
                       </p>
+                    )}
+                  </div>
+                </div>
+              </section>
+
+              <section>
+                <div className="settings-label">AI 与命令行集成（CLI · MCP · Skill）</div>
+                <div className="settings-group">
+                  <div className="settings-row">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="settings-row-title">命令行工具</span>
+                        <span
+                          className="status-pill"
+                          style={{
+                            background: integrationStatus?.cliPointsHere
+                              ? "var(--success-soft)"
+                              : "var(--bg-subtle)",
+                            color: integrationStatus?.cliPointsHere
+                              ? "var(--success-ink)"
+                              : "var(--text-muted)",
+                          }}
+                        >
+                          {integrationStatus?.cliPointsHere
+                            ? integrationStatus.aliasPointsHere
+                              ? "已安装 (含 easysched)"
+                              : "已安装"
+                            : integrationStatus?.cliInstalled
+                              ? "需更新软链"
+                              : "未安装"}
+                        </span>
+                      </div>
+                      <div className="settings-row-desc font-mono break-all">
+                        {integrationStatus?.cliPath || "~/.local/bin/schednautix"}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={installingCli}
+                      onClick={async () => {
+                        setInstallingCli(true);
+                        try {
+                          await onInstallCLI(true);
+                        } finally {
+                          setInstallingCli(false);
+                        }
+                      }}
+                      className="btn btn-secondary shrink-0"
+                    >
+                      <Terminal className="w-3.5 h-3.5" />
+                      <span>
+                        {integrationStatus?.cliPointsHere
+                          ? "重新安装"
+                          : "安装 CLI"}
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="settings-row">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="settings-row-title">Agent Skill</span>
+                        <span
+                          className="status-pill"
+                          style={{
+                            background: integrationStatus?.skillInstalled
+                              ? "var(--success-soft)"
+                              : "var(--bg-subtle)",
+                            color: integrationStatus?.skillInstalled
+                              ? "var(--success-ink)"
+                              : "var(--text-muted)",
+                          }}
+                        >
+                          {integrationStatus?.skillInstalled ? "已安装" : "未安装"}
+                        </span>
+                      </div>
+                      <div className="settings-row-desc font-mono break-all">
+                        {integrationStatus?.skillPath ||
+                          "~/.agents/skills/schednautix/SKILL.md"}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={installingSkill}
+                      onClick={async () => {
+                        setInstallingSkill(true);
+                        try {
+                          await onInstallSkill();
+                        } finally {
+                          setInstallingSkill(false);
+                        }
+                      }}
+                      className="btn btn-secondary shrink-0"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>
+                        {integrationStatus?.skillInstalled
+                          ? "更新 Skill"
+                          : "安装 Skill"}
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="settings-row" style={{ display: "block" }}>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="settings-row-title">MCP Server (stdio)</span>
+                          <span
+                            className="status-pill"
+                            style={{
+                              background: integrationStatus?.ipcActive
+                                ? "var(--success-soft)"
+                                : "var(--warn-soft)",
+                              color: integrationStatus?.ipcActive
+                                ? "var(--success-ink)"
+                                : "var(--warn-ink)",
+                            }}
+                          >
+                            {integrationStatus?.ipcActive
+                              ? "IPC 实时同步中"
+                              : "离线降级模式"}
+                          </span>
+                        </div>
+                        <div className="settings-row-desc">
+                          通过 <code className="font-mono">schednautix mcp</code> 接入 Claude Code / Antigravity / Codex / Cursor，桌面端在线时秒级同步界面。
+                        </div>
+                      </div>
+                      <div className="shrink-0 flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setShowMcpJson((v) => !v)}
+                          className="btn btn-sm"
+                        >
+                          {showMcpJson ? "收起" : "查看配置"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await onCopyMCPConfig();
+                            setCopiedMcp(true);
+                            window.setTimeout(() => setCopiedMcp(false), 1800);
+                          }}
+                          className="btn btn-secondary shrink-0"
+                        >
+                          {copiedMcp ? (
+                            <Check
+                              className="w-3.5 h-3.5"
+                              style={{ color: "var(--success-ink)" }}
+                            />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          <span>{copiedMcp ? "已复制" : "复制配置"}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {showMcpJson && integrationStatus?.mcpConfigJson && (
+                      <pre
+                        className="mt-2.5 p-2.5 rounded-xl border text-[11px] leading-relaxed font-mono overflow-x-auto select-text"
+                        style={{
+                          background: "var(--bg-subtle)",
+                          borderColor: "var(--border-hairline)",
+                          color: "var(--text-primary)",
+                        }}
+                      >
+                        {integrationStatus.mcpConfigJson}
+                      </pre>
                     )}
                   </div>
                 </div>

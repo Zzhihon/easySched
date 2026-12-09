@@ -39,6 +39,11 @@ export function renderPrompt(
   content: string,
   values: Record<string, string>,
 ): string {
+  const defaults = new Map(
+    extractPromptVars(content)
+      .filter((v) => v.defaultValue)
+      .map((v) => [v.name, v.defaultValue]),
+  );
   const re = new RegExp(VAR_PATTERN.source, "g");
   return content.replace(re, (full, rawName: string, rawDef?: string) => {
     const name = rawName.trim();
@@ -46,7 +51,7 @@ export function renderPrompt(
     if (typed !== undefined && typed.trim() !== "") {
       return typed;
     }
-    const def = rawDef?.trim();
+    const def = rawDef?.trim() || defaults.get(name);
     if (def) return def;
     return full;
   });

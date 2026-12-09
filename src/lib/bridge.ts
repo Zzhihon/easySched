@@ -2,6 +2,7 @@ import { isMyGo } from "mygo-runtime";
 import {
   AppService,
   events,
+  type IntegrationStatus,
   type WorkspaceSnapshot,
   type SystemStatus,
   type UpdateStatus,
@@ -369,6 +370,34 @@ export function createBrowserPreviewUpdateStatus(): UpdateStatus {
     currentVersion: "0.0.0-preview",
     canUpdate: false,
     automaticChecks: false,
+  };
+}
+
+export function createBrowserPreviewIntegrationStatus(): IntegrationStatus {
+  return {
+    executablePath: "/Applications/SchedNautix.app/Contents/MacOS/SchedNautix",
+    cliPath: "~/.local/bin/schednautix",
+    cliInstalled: true,
+    cliPointsHere: true,
+    aliasPath: "~/.local/bin/easysched",
+    aliasInstalled: true,
+    aliasPointsHere: true,
+    skillPath: "~/.agents/skills/schednautix/SKILL.md",
+    skillInstalled: true,
+    ipcSocketPath: "~/Library/Application Support/SchedNautix/ipc.sock",
+    ipcActive: true,
+    mcpConfigJson: JSON.stringify(
+      {
+        mcpServers: {
+          schednautix: {
+            command: "schednautix",
+            args: ["mcp"],
+          },
+        },
+      },
+      null,
+      2,
+    ),
   };
 }
 

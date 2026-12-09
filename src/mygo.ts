@@ -139,6 +139,21 @@ export interface Inspiration {
 
 export type InspirationKind = string;
 
+export interface IntegrationStatus {
+  executablePath: string;
+  cliPath: string;
+  cliInstalled: boolean;
+  cliPointsHere: boolean;
+  aliasPath: string;
+  aliasInstalled: boolean;
+  aliasPointsHere: boolean;
+  skillPath: string;
+  skillInstalled: boolean;
+  ipcSocketPath: string;
+  ipcActive: boolean;
+  mcpConfigJson: string;
+}
+
 export interface LinkPreview {
   state: PreviewState;
   siteName?: string;
@@ -350,6 +365,11 @@ export interface WorkspaceSnapshot {
 
 /** AppService exposes the personal companion app's backend methods to TypeScript. */
 export const AppService = {
+  /**
+   * AddClipboardImageToInspiration reads image(s) from the system clipboard and
+   * appends them as sub-diagrams to an existing diagram inspiration.
+   */
+  addClipboardImageToInspiration: bind<[string], Inspiration>("AppService.AddClipboardImageToInspiration", (inspirationID: string) => [inspirationID]),
   /** AddInspirationImages appends one or more pasted/dropped sub-diagrams to an existing diagram card. */
   addInspirationImages: bind<[AddInspirationImagesInput], Inspiration>("AppService.AddInspirationImages", (in_: AddInspirationImagesInput) => [in_]),
   /** AddTag adds a tag to the known tag list. */
@@ -381,6 +401,8 @@ export const AppService = {
    * sub-diagram when imageID is set) onto the system clipboard.
    */
   copyInspirationImage: bind<[string, string], void>("AppService.CopyInspirationImage", (id: string, imageID: string) => [id, imageID]),
+  /** CopyMCPConfig copies the standard mcpServers JSON snippet to the system clipboard. */
+  copyMCPConfig: bind<[], string>("AppService.CopyMCPConfig", () => []),
   /**
    * CopyPrompt copies renderedText (or the raw prompt content when empty) to the
    * system clipboard and increments the prompt's usage counter.
@@ -394,8 +416,8 @@ export const AppService = {
    */
   createImageInspiration: bind<[CreateImageInspirationInput], Inspiration>("AppService.CreateImageInspiration", (in_: CreateImageInspirationInput) => [in_]),
   /**
-   * CreateImageInspirationFromClipboard reads the image on the system clipboard
-   * and saves it as a diagram inspiration with an optional note and #tags.
+   * CreateImageInspirationFromClipboard reads the image(s) on the system clipboard
+   * and saves them as a diagram inspiration with an optional note and #tags.
    */
   createImageInspirationFromClipboard: bind<[CreateClipboardImageInput], Inspiration>("AppService.CreateImageInspirationFromClipboard", (in_: CreateClipboardImageInput) => [in_]),
   /**
@@ -425,6 +447,8 @@ export const AppService = {
   deleteTask: bind<[string], void>("AppService.DeleteTask", (taskID: string) => [taskID]),
   /** ExportBackup prompts the user for a path and saves a JSON snapshot backup. */
   exportBackup: bind<[], string>("AppService.ExportBackup", () => []),
+  /** GetIntegrationStatus reports CLI symlink, Agent Skill, IPC socket and MCP configuration state. */
+  getIntegrationStatus: bind<[], IntegrationStatus>("AppService.GetIntegrationStatus", () => []),
   /** GetSystemStatus returns runtime info (data path, notification & shortcut status). */
   getSystemStatus: bind<[], SystemStatus>("AppService.GetSystemStatus", () => []),
   /** GetUpdateStatus returns the running version and the self-update preferences. */
@@ -433,6 +457,10 @@ export const AppService = {
   getWorkspace: bind<[], WorkspaceSnapshot>("AppService.GetWorkspace", () => []),
   /** HideQuickPanel hides the floating quick-capture panel. */
   hideQuickPanel: bind<[], void>("AppService.HideQuickPanel", () => []),
+  /** InstallCLI creates or updates ~/.local/bin/schednautix (and optionally ~/.local/bin/easysched). */
+  installCLI: bind<[boolean], IntegrationStatus>("AppService.InstallCLI", (withAlias: boolean) => [withAlias]),
+  /** InstallSkill writes the built-in SKILL.md to ~/.agents/skills/schednautix/SKILL.md. */
+  installSkill: bind<[], IntegrationStatus>("AppService.InstallSkill", () => []),
   /** MoveTaskToToday moves a single task to today while preserving its origin date. */
   moveTaskToToday: bind<[string], Task>("AppService.MoveTaskToToday", (taskID: string) => [taskID]),
   /** OpenExternalLink opens a collected http(s) link in the default browser. */

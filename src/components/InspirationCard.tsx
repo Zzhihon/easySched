@@ -3,6 +3,7 @@ import {
   Check,
   CheckCircle2,
   Circle,
+  ClipboardPaste,
   Copy,
   ExternalLink,
   Image as ImageIcon,
@@ -16,8 +17,10 @@ import {
   Pin,
   Plus,
   RefreshCw,
+  Star,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import type { Inspiration, ProjectBlock, UpdateInspirationInput } from "../mygo";
 import { formatNoteTime } from "../lib/dates";
@@ -36,6 +39,10 @@ interface InspirationCardProps {
   blocks: ProjectBlock[];
   isDark: boolean;
   highlighted: boolean;
+  selected?: boolean;
+  onSelect?: () => void;
+  onDeselect?: () => void;
+  onPasteClipboard?: () => Promise<void>;
   onUpdate: (input: UpdateInspirationInput) => Promise<void>;
   onDelete: (id: string) => void;
   onRefresh: (id: string) => Promise<void>;
@@ -44,6 +51,8 @@ interface InspirationCardProps {
   onCopyImage: (id: string, imageId?: string) => Promise<void>;
   onAddSubImages: (id: string, files: File[]) => Promise<void>;
   onPickSubImages: (id: string) => Promise<void>;
+  onSetCoverImage: (id: string, imageId: string) => Promise<void>;
+  onRemoveImage: (id: string, imageId: string) => Promise<void>;
   onCardDragChange?: (active: boolean) => void;
   onPlanTask: (id: string, blockId: string) => Promise<void>;
   onClickTag: (tag: string) => void;
@@ -52,11 +61,15 @@ interface InspirationCardProps {
 function DiagramImageFrame({
   sources,
   alt,
-  onClick,
+  selected,
+  onSelectOrZoom,
+  onZoom,
 }: {
   sources: string[];
   alt: string;
-  onClick: () => void;
+  selected: boolean;
+  onSelectOrZoom: () => void;
+  onZoom: () => void;
 }) {
   const [srcIdx, setSrcIdx] = useState(0);
   const key = sources.join("\n");
@@ -80,16 +93,33 @@ function DiagramImageFrame({
   }
 
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="group/diagram relative block w-full overflow-hidden rounded-xl border cursor-zoom-in"
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onSelectOrZoom}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        onZoom();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onZoom();
+        }
+      }}
+      className={`group/diagram relative block w-full overflow-hidden rounded-xl border ${
+        selected ? "cursor-zoom-in" : "cursor-pointer"
+      }`}
       style={{
         borderColor: "var(--border-hairline)",
         // Light warm paper matte keeps transparent PNG/SVG diagrams crisp in both themes.
         background: "var(--matte-light)",
       }}
-      title="点击进入大图缩放查看"
+      title={
+        selected
+          ? "已选中：直接按 ⌘V 追加子图，点击查看大图"
+          : "点击选中卡片（选中后可直接 ⌘V 追加子图），双击查看大图"
+      }
     >
       <img
         src={src}
@@ -99,11 +129,19 @@ function DiagramImageFrame({
         onError={() => setSrcIdx((i) => i + 1)}
         className="block w-full max-h-80 object-contain transition-transform duration-300 group-hover/diagram:scale-[1.015]"
       />
-      <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-medium bg-black/62 text-white opacity-0 group-hover/diagram:opacity-100 transition-opacity backdrop-blur-sm">
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onZoom();
+        }}
+        className="absolute right-2 bottom-2 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-medium bg-black/62 hover:bg-black/78 text-white opacity-0 group-hover/diagram:opacity-100 transition-opacity backdrop-blur-sm cursor-pointer"
+        title="进入大图缩放查看"
+      >
         <Maximize2 className="w-3 h-3" />
         <span>查看大图</span>
-      </span>
-    </button>
+      </button>
+    </div>
   );
 }
 
@@ -113,12 +151,14 @@ function SubImageThumb({
   active,
   title,
   onClick,
+  onRemove,
 }: {
   sources: string[];
   alt: string;
   active: boolean;
   title: string;
   onClick: () => void;
+  onRemove?: () => void;
 }) {
   const [srcIdx, setSrcIdx] = useState(0);
   const key = sources.join("\n");
@@ -126,39 +166,59 @@ function SubImageThumb({
   const src = sources[srcIdx];
 
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`shrink-0 w-[54px] h-[38px] rounded-lg border overflow-hidden cursor-pointer transition-all p-0.5 ${
-        active ? "opacity-100" : "opacity-72 hover:opacity-100"
-      }`}
-      style={{
-        background: "var(--matte-light)",
-        borderColor: active ? "var(--accent-ink)" : "var(--border-hairline)",
-        boxShadow: active ? "0 0 0 2px var(--accent-soft)" : "none",
-      }}
-      title={title}
-      aria-label={title}
-      aria-pressed={active}
-    >
-      {src ? (
-        <img
-          src={src}
-          alt={alt}
-          loading="lazy"
-          draggable={false}
-          onError={() => setSrcIdx((i) => i + 1)}
-          className="w-full h-full object-contain rounded-[4px]"
-        />
-      ) : (
-        <span
-          className="w-full h-full flex items-center justify-center"
-          style={{ color: "var(--text-muted)" }}
+    <div className="group/thumb relative shrink-0">
+      <button
+        type="button"
+        onClick={onClick}
+        className={`block w-[54px] h-[38px] rounded-lg border overflow-hidden cursor-pointer transition-all p-0.5 ${
+          active ? "opacity-100" : "opacity-72 hover:opacity-100"
+        }`}
+        style={{
+          background: "var(--matte-light)",
+          borderColor: active ? "var(--accent-ink)" : "var(--border-hairline)",
+          boxShadow: active ? "0 0 0 2px var(--accent-soft)" : "none",
+        }}
+        title={title}
+        aria-label={title}
+        aria-pressed={active}
+      >
+        {src ? (
+          <img
+            src={src}
+            alt={alt}
+            loading="lazy"
+            draggable={false}
+            onError={() => setSrcIdx((i) => i + 1)}
+            className="w-full h-full object-contain rounded-[4px]"
+          />
+        ) : (
+          <span
+            className="w-full h-full flex items-center justify-center"
+            style={{ color: "var(--text-muted)" }}
+          >
+            <ImageIcon className="w-3 h-3" />
+          </span>
+        )}
+      </button>
+      {onRemove && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
+          className="absolute -top-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center opacity-0 group-hover/thumb:opacity-100 focus:opacity-100 transition-opacity cursor-pointer shadow-xs"
+          style={{
+            background: "var(--danger-solid)",
+            color: "var(--on-accent)",
+          }}
+          title="删除这张子图"
+          aria-label="删除这张子图"
         >
-          <ImageIcon className="w-3 h-3" />
-        </span>
+          <X className="w-2.5 h-2.5" />
+        </button>
       )}
-    </button>
+    </div>
   );
 }
 
@@ -167,6 +227,10 @@ export function InspirationCard({
   blocks,
   isDark,
   highlighted,
+  selected = false,
+  onSelect,
+  onDeselect,
+  onPasteClipboard,
   onUpdate,
   onDelete,
   onRefresh,
@@ -175,6 +239,8 @@ export function InspirationCard({
   onCopyImage,
   onAddSubImages,
   onPickSubImages,
+  onSetCoverImage,
+  onRemoveImage,
   onCardDragChange,
   onPlanTask,
   onClickTag,
@@ -195,6 +261,7 @@ export function InspirationCard({
   const isImage = source === "image";
   const hasLink = Boolean(insp.url);
   const figures = diagramImagesOf(insp);
+  const prevFigureCount = useRef(figures.length);
   const safeImgIdx = Math.min(activeImgIdx, Math.max(0, figures.length - 1));
   const activeFigure = figures[safeImgIdx];
   const hasLocalImage = Boolean(activeFigure?.file || insp.preview.imageFile);
@@ -202,10 +269,14 @@ export function InspirationCard({
     ? mediaSources(activeFigure.file, activeFigure.url)
     : [];
 
+  // Switch preview automatically to newly appended sub-diagram, and clamp on delete.
   useEffect(() => {
-    if (activeImgIdx >= figures.length && figures.length > 0) {
+    if (figures.length > prevFigureCount.current) {
+      setActiveImgIdx(figures.length - 1);
+    } else if (activeImgIdx >= figures.length && figures.length > 0) {
       setActiveImgIdx(figures.length - 1);
     }
+    prevFigureCount.current = figures.length;
   }, [activeImgIdx, figures.length]);
 
   useEffect(() => {
@@ -267,6 +338,19 @@ export function InspirationCard({
   return (
     <article
       ref={cardRef}
+      data-diagram-card={isImage ? insp.id : undefined}
+      onClick={
+        isImage
+          ? (e) => {
+              e.stopPropagation();
+              if (editing) return;
+              if (window.getSelection()?.toString()) return;
+              const target = e.target as HTMLElement | null;
+              if (target?.closest("button, a, input, textarea")) return;
+              onSelect?.();
+            }
+          : undefined
+      }
       onDragEnter={
         isImage
           ? (e) => {
@@ -323,12 +407,16 @@ export function InspirationCard({
         highlighted ? "animate-inspiration-flash" : ""
       }`}
       style={{
-        borderColor: cardDragOver
-          ? "var(--accent-ink)"
-          : insp.pinned
-            ? "var(--pin-border)"
+        borderColor:
+          cardDragOver || selected
+            ? "var(--accent-ink)"
+            : insp.pinned
+              ? "var(--pin-border)"
+              : undefined,
+        boxShadow:
+          cardDragOver || selected
+            ? "0 0 0 2px var(--accent-soft)"
             : undefined,
-        boxShadow: cardDragOver ? "0 0 0 2px var(--accent-soft)" : undefined,
         opacity: insp.tried ? 0.8 : 1,
       }}
     >
@@ -364,18 +452,80 @@ export function InspirationCard({
         </div>
       )}
 
+      {/* Selected card paste-target banner */}
+      {isImage && selected && (
+        <div
+          className="mb-2.5 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-[11px] animate-fade-slide"
+          style={{
+            background: "var(--accent-soft)",
+            borderColor:
+              "color-mix(in srgb, var(--accent-ink) 28%, transparent)",
+            color: "var(--accent-ink)",
+          }}
+        >
+          <span className="inline-flex items-center gap-1.5 font-medium min-w-0">
+            <ClipboardPaste className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">
+              已选中 · 直接按 <kbd className="kbd mx-0.5">⌘V</kbd> 粘贴子图
+            </span>
+          </span>
+          <div className="shrink-0 flex items-center gap-1">
+            {onPasteClipboard && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void onPasteClipboard();
+                }}
+                className="px-1.5 py-0.5 rounded-md text-[10.5px] font-semibold cursor-pointer transition-opacity hover:opacity-80"
+                style={{
+                  background: "var(--accent-solid)",
+                  color: "var(--on-accent)",
+                }}
+                title="立即从剪贴板粘贴图片作为子图"
+              >
+                粘贴
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDeselect?.();
+              }}
+              className="p-0.5 rounded hover:bg-[var(--bg-hover)] cursor-pointer"
+              title="取消选中 (Esc)"
+              aria-label="取消选中"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Architecture Diagram / Local Image Card */}
       {isImage && (
         <div className="mb-2.5 space-y-2">
           <DiagramImageFrame
             sources={activeDiagramSources}
             alt={activeFigure?.caption || insp.preview.title || insp.note || "架构图解"}
-            onClick={() => onZoomImage(insp.id, safeImgIdx)}
+            selected={selected}
+            onSelectOrZoom={() => {
+              if (selected) {
+                onZoomImage(insp.id, safeImgIdx);
+              } else {
+                onSelect?.();
+              }
+            }}
+            onZoom={() => {
+              onSelect?.();
+              onZoomImage(insp.id, safeImgIdx);
+            }}
           />
 
           {/* Sub-diagram thumbnail strip (shown when a diagram has multiple figures) */}
           {figures.length > 1 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1.5 pb-1 px-0.5 pr-1.5">
               {figures.map((fig, idx) => (
                 <SubImageThumb
                   key={fig.id}
@@ -388,11 +538,15 @@ export function InspirationCard({
                       : `图 ${idx + 1}（点击切换，再点放大）`
                   }
                   onClick={() => {
+                    onSelect?.();
                     if (idx === safeImgIdx) {
                       onZoomImage(insp.id, idx);
                     } else {
                       setActiveImgIdx(idx);
                     }
+                  }}
+                  onRemove={() => {
+                    void onRemoveImage(insp.id, fig.id);
                   }}
                 />
               ))}
@@ -412,23 +566,56 @@ export function InspirationCard({
             </div>
           )}
 
-          {/* Active sub-diagram caption (or single-image title when note is empty) */}
+          {/* Active sub-diagram caption & quick actions (or single-image title when note is empty) */}
           {figures.length > 1 ? (
             <div
-              className="flex items-center gap-1.5 text-[11.5px] font-medium leading-snug"
+              className="flex items-center justify-between gap-2 text-[11.5px] font-medium leading-snug"
               style={{ color: "var(--text-secondary)" }}
             >
-              <span
-                className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold tabular-nums"
-                style={{
-                  background: "var(--bg-subtle)",
-                  color: "var(--text-muted)",
-                }}
-              >
-                图 {safeImgIdx + 1}/{figures.length}
-              </span>
-              {activeFigure?.caption && (
-                <span className="truncate">{activeFigure.caption}</span>
+              <div className="min-w-0 flex items-center gap-1.5">
+                <span
+                  className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold tabular-nums"
+                  style={{
+                    background: "var(--bg-subtle)",
+                    color: "var(--text-muted)",
+                  }}
+                >
+                  图 {safeImgIdx + 1}/{figures.length}
+                </span>
+                {activeFigure?.caption && (
+                  <span className="truncate">{activeFigure.caption}</span>
+                )}
+              </div>
+              {activeFigure && (
+                <div className="reveal-on-hover shrink-0 flex items-center gap-0.5">
+                  {safeImgIdx > 0 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void onSetCoverImage(insp.id, activeFigure.id);
+                        setActiveImgIdx(0);
+                      }}
+                      className="btn btn-xs btn-icon"
+                      title="将当前子图设为卡片主图"
+                      aria-label="设为主图"
+                    >
+                      <Star className="w-3 h-3" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void onRemoveImage(insp.id, activeFigure.id);
+                    }}
+                    className="btn btn-xs btn-icon btn-danger"
+                    title="删除当前子图"
+                    aria-label="删除当前子图"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
               )}
             </div>
           ) : activeFigure?.caption && !insp.note ? (

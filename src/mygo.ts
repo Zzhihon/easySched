@@ -4,6 +4,11 @@ import { bind, event } from "mygo-runtime";
 
 // ---- Types ----
 
+export interface AddEssayMaterialInput {
+  essayId: string;
+  content: string;
+}
+
 export interface AddInspirationImagesInput {
   inspirationId: string;
   images: ImagePayload[];
@@ -46,6 +51,12 @@ export interface CreateBlockInput {
 
 export interface CreateClipboardImageInput {
   note?: string;
+  tags?: string[];
+}
+
+export interface CreateEssayInput {
+  title?: string;
+  content?: string;
   tags?: string[];
 }
 
@@ -108,6 +119,25 @@ export interface DiagramImage {
   url?: string;
   caption?: string;
   createdAt?: string;
+}
+
+export interface Essay {
+  id: string;
+  title: string;
+  content: string;
+  tags: string[];
+  pinned?: boolean;
+  revision: number;
+  materials: EssayMaterial[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EssayMaterial {
+  id: string;
+  content: string;
+  used?: boolean;
+  createdAt: string;
 }
 
 export interface FocusTarget {
@@ -277,6 +307,19 @@ export interface UpdateBlockInput {
   color: ColorKey;
 }
 
+export interface UpdateEssayInput {
+  id: string;
+  title: string;
+  content: string;
+  tags: string[];
+  baseRevision?: number;
+}
+
+export interface UpdateEssayResult {
+  essay: Essay;
+  conflict: boolean;
+}
+
 export interface UpdateInspirationImageInput {
   inspirationId: string;
   imageId: string;
@@ -357,6 +400,7 @@ export interface WorkspaceSnapshot {
   tagReminders: TagReminder[];
   inspirations: Inspiration[];
   prompts: Prompt[];
+  essays: Essay[];
   settings: AppSettings;
   knownTags: string[];
 }
@@ -370,6 +414,8 @@ export const AppService = {
    * appends them as sub-diagrams to an existing diagram inspiration.
    */
   addClipboardImageToInspiration: bind<[string], Inspiration>("AppService.AddClipboardImageToInspiration", (inspirationID: string) => [inspirationID]),
+  /** AddEssayMaterial files a passing idea beside an essay. */
+  addEssayMaterial: bind<[AddEssayMaterialInput], Essay>("AppService.AddEssayMaterial", (in_: AddEssayMaterialInput) => [in_]),
   /** AddInspirationImages appends one or more pasted/dropped sub-diagrams to an existing diagram card. */
   addInspirationImages: bind<[AddInspirationImagesInput], Inspiration>("AppService.AddInspirationImages", (in_: AddInspirationImagesInput) => [in_]),
   /** AddTag adds a tag to the known tag list. */
@@ -394,6 +440,8 @@ export const AppService = {
    * task marks the inspiration as tried.
    */
   convertInspirationToTask: bind<[ConvertInspirationInput], Task>("AppService.ConvertInspirationToTask", (in_: ConvertInspirationInput) => [in_]),
+  /** ConvertNoteToEssay moves a quick note into a new essay. */
+  convertNoteToEssay: bind<[string], Essay>("AppService.ConvertNoteToEssay", (noteID: string) => [noteID]),
   /** ConvertNoteToTask turns a quick note into a daily task inside a color block. */
   convertNoteToTask: bind<[ConvertNoteInput], Task>("AppService.ConvertNoteToTask", (in_: ConvertNoteInput) => [in_]),
   /**
@@ -410,6 +458,8 @@ export const AppService = {
   copyPrompt: bind<[string, string], Prompt>("AppService.CopyPrompt", (id: string, renderedText: string) => [id, renderedText]),
   /** CreateBlock creates a new color-coded project/topic block. */
   createBlock: bind<[CreateBlockInput], ProjectBlock>("AppService.CreateBlock", (in_: CreateBlockInput) => [in_]),
+  /** CreateEssay starts a new essay ("随笔"), blank or with initial text. */
+  createEssay: bind<[CreateEssayInput], Essay>("AppService.CreateEssay", (in_: CreateEssayInput) => [in_]),
   /**
    * CreateImageInspiration saves a pasted or dropped diagram/image (plus optional
    * extra sub-diagrams) to local media storage and adds it to the inspiration collection.
@@ -435,6 +485,10 @@ export const AppService = {
   deleteBlock: bind<[string, string], void>("AppService.DeleteBlock", (blockID: string, moveTasksToBlockID: string) => [blockID, moveTasksToBlockID]),
   /** DeleteDayMark removes a calendar annotation. */
   deleteDayMark: bind<[string], void>("AppService.DeleteDayMark", (id: string) => [id]),
+  /** DeleteEssay removes an essay and its materials. */
+  deleteEssay: bind<[string], void>("AppService.DeleteEssay", (id: string) => [id]),
+  /** DeleteEssayMaterial removes one material from an essay. */
+  deleteEssayMaterial: bind<[string, string], Essay>("AppService.DeleteEssayMaterial", (essayID: string, materialID: string) => [essayID, materialID]),
   /** DeleteInspiration removes an inspiration and its cached images (cover + all sub-diagrams). */
   deleteInspiration: bind<[string], void>("AppService.DeleteInspiration", (id: string) => [id]),
   /** DeleteNote deletes a quick note. */
@@ -447,6 +501,8 @@ export const AppService = {
   deleteTask: bind<[string], void>("AppService.DeleteTask", (taskID: string) => [taskID]),
   /** ExportBackup prompts the user for a path and saves a JSON snapshot backup. */
   exportBackup: bind<[], string>("AppService.ExportBackup", () => []),
+  /** ExportEssay asks where to save an essay as a Markdown file; the path is empty when cancelled. */
+  exportEssay: bind<[string], string>("AppService.ExportEssay", (id: string) => [id]),
   /** GetIntegrationStatus reports CLI symlink, Agent Skill, IPC socket and MCP configuration state. */
   getIntegrationStatus: bind<[], IntegrationStatus>("AppService.GetIntegrationStatus", () => []),
   /** GetSystemStatus returns runtime info (data path, notification & shortcut status). */
@@ -499,6 +555,8 @@ export const AppService = {
   rolloverAllOverdue: bind<[string], number>("AppService.RolloverAllOverdue", (toDate: string) => [toDate]),
   /** SetAutomaticUpdateChecks turns the background update check (after launch, then daily) on or off. */
   setAutomaticUpdateChecks: bind<[boolean], UpdateStatus>("AppService.SetAutomaticUpdateChecks", (on: boolean) => [on]),
+  /** SetEssayMaterialUsed marks a material as worked into the text, or not yet. */
+  setEssayMaterialUsed: bind<[string, string, boolean], Essay>("AppService.SetEssayMaterialUsed", (essayID: string, materialID: string, used: boolean) => [essayID, materialID, used]),
   /** SetInspirationCoverImage promotes one sub-diagram to be the cover image of its card. */
   setInspirationCoverImage: bind<[string, string], Inspiration>("AppService.SetInspirationCoverImage", (inspirationID: string, imageID: string) => [inspirationID, imageID]),
   /**
@@ -510,6 +568,8 @@ export const AppService = {
   showQuickPanel: bind<[], void>("AppService.ShowQuickPanel", () => []),
   /** TestTagReminder fires a real preview notification for a specific tag rule (or general test). */
   testTagReminder: bind<[string], ReminderNotification>("AppService.TestTagReminder", (ruleID: string) => [ruleID]),
+  /** TogglePinEssay pins or unpins an essay. */
+  togglePinEssay: bind<[string], Essay>("AppService.TogglePinEssay", (id: string) => [id]),
   /** TogglePinNote pins or unpins a quick note. */
   togglePinNote: bind<[string], QuickNote>("AppService.TogglePinNote", (noteID: string) => [noteID]),
   /** TogglePinPrompt pins or unpins a prompt. */
@@ -522,6 +582,8 @@ export const AppService = {
   updateBlock: bind<[UpdateBlockInput], ProjectBlock>("AppService.UpdateBlock", (in_: UpdateBlockInput) => [in_]),
   /** UpdateBlockLayout persists the user's preferred color-block arrangement mode. */
   updateBlockLayout: bind<[BlockLayout], AppSettings>("AppService.UpdateBlockLayout", (layout: BlockLayout) => [layout]),
+  /** UpdateEssay autosaves an essay; the result reports a conflict instead of overwriting newer text. */
+  updateEssay: bind<[UpdateEssayInput], UpdateEssayResult>("AppService.UpdateEssay", (in_: UpdateEssayInput) => [in_]),
   /** UpdateInspiration edits an inspiration's note, tags, pin and tried state. */
   updateInspiration: bind<[UpdateInspirationInput], Inspiration>("AppService.UpdateInspiration", (in_: UpdateInspirationInput) => [in_]),
   /** UpdateInspirationImage edits the optional caption of one sub-diagram. */

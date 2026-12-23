@@ -42,9 +42,15 @@ func (s *Server) listResources() []resourceDescriptor {
 			MimeType:    "application/json",
 		},
 		{
+			URI:         "schednautix://essays",
+			Name:        "Essays & Memos (随笔)",
+			Description: "Long-form writing and memos in Markdown, with the materials (loose ideas) filed beside each one.",
+			MimeType:    "application/json",
+		},
+		{
 			URI:         "schednautix://workspace",
 			Name:        "Full Workspace Snapshot",
-			Description: "Complete SchedNautix workspace JSON (blocks, tasks, dayMarks, notes, inspirations, prompts, reminders).",
+			Description: "Complete SchedNautix workspace JSON (blocks, tasks, dayMarks, notes, inspirations, prompts, essays, reminders).",
 			MimeType:    "application/json",
 		},
 	}
@@ -65,6 +71,8 @@ func (s *Server) readResource(uri string) (string, error) {
 		payload = s.enrichInspirations(snap.Inspirations)
 	case "schednautix://prompts":
 		payload = s.enrichPrompts(snap.Prompts)
+	case "schednautix://essays":
+		payload = workspace.SortedEssays(snap.Essays)
 	case "schednautix://workspace":
 		payload = snap
 	default:

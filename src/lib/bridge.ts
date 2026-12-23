@@ -344,6 +344,34 @@ export function createBrowserPreviewSnapshot(): WorkspaceSnapshot {
         updatedAt: now,
       },
     ],
+    essays: [
+      {
+        id: "esy_1",
+        title: "2026 年度总结",
+        content:
+          "## 先写下来的几件事\n\n今年最大的变化，是开始**独立带项目**了。年初的时候还在想能不能撑住，到年底回头看，真正难的部分和当时担心的完全不一样。\n\n> 担心的事情大多没有发生，发生的事情大多没有担心过。\n\n## 还想写的\n\n- [x] 工作：第一次独立带项目\n- [ ] 生活：搬家\n- [ ] 读过的书\n\n## 感谢\n\n1. 一直愿意听我讲废话的朋友\n2. 家里人",
+        tags: ["总结"],
+        pinned: true,
+        revision: 3,
+        materials: [
+          { id: "mat_1", content: "搬家那天下了一整天的雨，最后一箱书是邻居帮忙抬上来的", createdAt: now },
+          { id: "mat_2", content: "感谢一下年中那次复盘，之后做事踏实很多", createdAt: now },
+          { id: "mat_3", content: "第一次独立带项目", used: true, createdAt: now },
+        ],
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: "esy_2",
+        title: "",
+        content: "租房合同到期前要办的事\n- [ ] 联系房东确认续租\n- [ ] 拍照留存家具状况",
+        tags: ["备忘"],
+        revision: 1,
+        materials: [],
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
     settings: {
       quickShortcut: "Alt+Shift+Space",
       themeMode: "system",

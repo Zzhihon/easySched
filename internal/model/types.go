@@ -205,6 +205,27 @@ type Prompt struct {
 	UpdatedAt   string   `json:"updatedAt"`
 }
 
+// EssayMaterial is a passing idea kept beside an essay until it is worked into the text.
+type EssayMaterial struct {
+	ID        string `json:"id"`
+	Content   string `json:"content"`
+	Used      bool   `json:"used,omitempty"`
+	CreatedAt string `json:"createdAt"`
+}
+
+// Essay is a longer memo or piece of writing ("随笔") worked on over many sittings.
+type Essay struct {
+	ID        string          `json:"id"`
+	Title     string          `json:"title"`
+	Content   string          `json:"content"` // Markdown
+	Tags      []string        `json:"tags"`
+	Pinned    bool            `json:"pinned,omitempty"`
+	Revision  int             `json:"revision"`  // grows with every change to title, content or tags
+	Materials []EssayMaterial `json:"materials"` // newest first
+	CreatedAt string          `json:"createdAt"`
+	UpdatedAt string          `json:"updatedAt"`
+}
+
 // AppSettings stores lightweight personal preferences.
 type AppSettings struct {
 	QuickShortcut string       `json:"quickShortcut"`
@@ -223,6 +244,7 @@ type WorkspaceSnapshot struct {
 	TagReminders []TagReminder  `json:"tagReminders"`
 	Inspirations []Inspiration  `json:"inspirations"`
 	Prompts      []Prompt       `json:"prompts"`
+	Essays       []Essay        `json:"essays"`
 	Settings     AppSettings    `json:"settings"`
 	KnownTags    []string       `json:"knownTags"`
 }
@@ -403,6 +425,36 @@ type UpdatePromptInput struct {
 	SourceURL   string   `json:"sourceUrl,omitempty"`
 	Tags        []string `json:"tags"`
 	Pinned      bool     `json:"pinned"`
+}
+
+// CreateEssayInput starts an essay; every field may be empty.
+type CreateEssayInput struct {
+	Title   string   `json:"title,omitempty"`
+	Content string   `json:"content,omitempty"`
+	Tags    []string `json:"tags,omitempty"`
+}
+
+// UpdateEssayInput saves an essay's text. BaseRevision is the revision the edit
+// started from; 0 skips the conflict check.
+type UpdateEssayInput struct {
+	ID           string   `json:"id"`
+	Title        string   `json:"title"`
+	Content      string   `json:"content"`
+	Tags         []string `json:"tags"`
+	BaseRevision int      `json:"baseRevision,omitempty"`
+}
+
+// UpdateEssayResult carries the saved essay or, when Conflict is set, the newer
+// one that was left in place.
+type UpdateEssayResult struct {
+	Essay    Essay `json:"essay"`
+	Conflict bool  `json:"conflict"`
+}
+
+// AddEssayMaterialInput files a passing idea beside an essay.
+type AddEssayMaterialInput struct {
+	EssayID string `json:"essayId"`
+	Content string `json:"content"`
 }
 
 // UpsertTagReminderInput creates or updates a tag reminder rule.

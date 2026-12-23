@@ -110,6 +110,8 @@ func decodeArgs(raw json.RawMessage, dst any) error {
 }
 
 func (s *Server) registerTools() {
+	s.registerEssayTools()
+
 	// ── Overview & Window ──────────────────────────────────────────────────
 	s.addTool(toolSchema{
 		Name:        "get_today",

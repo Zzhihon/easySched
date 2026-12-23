@@ -127,6 +127,8 @@ func Run(args []string, env Env) int {
 		err = r.cmdInspiration(rest)
 	case "prompt", "prompts":
 		err = r.cmdPrompt(rest)
+	case "essay", "essays":
+		err = r.cmdEssay(rest)
 	case "reminder", "reminders":
 		err = r.cmdReminder(rest)
 	case "open":
@@ -192,11 +194,11 @@ func (r *runner) cmdStatus() error {
 		}
 		fmt.Fprintf(r.env.Stdout, "SchedNautix %s · %s\n", r.env.Version, mode)
 		fmt.Fprintf(r.env.Stdout, "数据文件: %s\n", r.client.DataPath())
-		fmt.Fprintf(r.env.Stdout, "今日进度: %d/%d · 色块 %d · 随手记 %d · 灵感 %d (图解 %d) · Prompt %d · 提醒 %d\n",
+		fmt.Fprintf(r.env.Stdout, "今日进度: %d/%d · 色块 %d · 随手记 %d · 灵感 %d (图解 %d) · Prompt %d · 随笔 %d · 提醒 %d\n",
 			overview.DoneCount, overview.TotalCount,
 			overview.Counts.Blocks, overview.Counts.Notes,
 			overview.Counts.Inspirations, overview.Counts.Diagrams,
-			overview.Counts.Prompts, overview.Counts.Reminders)
+			overview.Counts.Prompts, overview.Counts.Essays, overview.Counts.Reminders)
 		fmt.Fprintf(r.env.Stdout, "CLI 软链: %s (%v) · 别名 %s (%v) · Skill (%v)\n",
 			integ.CLIPath, integ.CLIInstalled, integ.AliasPath, integ.AliasInstalled, integ.SkillInstalled)
 	})
@@ -763,6 +765,17 @@ func (r *runner) cmdNote(args []string) error {
 		r.out(n, func() { fmt.Fprintf(r.env.Stdout, "随手记置顶状态: %v (%s)\n", n.Pinned, n.ID) })
 		return nil
 
+	case "to-essay":
+		if len(rest) < 1 {
+			return errors.New("用法: schednautix note to-essay <noteId>")
+		}
+		e, err := r.client.ConvertNoteToEssay(rest[0])
+		if err != nil {
+			return err
+		}
+		r.out(e, func() { fmt.Fprintf(r.env.Stdout, "已转为随笔: %s (%s)\n", workspace.EssayTitle(e), e.ID) })
+		return nil
+
 	case "to-task":
 		fs := newFlagSet("note to-task")
 		block := fs.String("block", "", "目标色块 ID 或名称")
@@ -811,7 +824,7 @@ func (r *runner) cmdNote(args []string) error {
 		return nil
 
 	default:
-		return fmt.Errorf("未知 note 子命令 %q（支持: list, add, pin, to-task, delete）", sub)
+		return fmt.Errorf("未知 note 子命令 %q（支持: list, add, pin, to-task, to-essay, delete）", sub)
 	}
 }
 
@@ -1398,9 +1411,10 @@ func printUsage(w io.Writer) {
   task list|add|done|toggle|move-today|rollover|delete
   block list|create|update|delete
   calendar upcoming|mark-add|mark-delete
-  note list|add|pin|to-task|delete
+  note list|add|pin|to-task|to-essay|delete
   inspiration list|add|add-image|add-sub-images|delete   (别名: insp, diagram)
   prompt list|get|render|add|pin|delete
+  essay list|get|add|update|add-material|pin|delete
   reminder list|add|delete
   open [--date ...] [--tag ...]  唤起桌面端主窗口
   quick                          唤起全局悬浮速记框

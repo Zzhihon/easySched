@@ -301,6 +301,52 @@ func (c *Client) DeletePrompt(id string) error {
 	return c.Call(MethodDeletePrompt, IDParam{ID: id}, nil)
 }
 
+func (c *Client) ConvertNoteToEssay(noteID string) (model.Essay, error) {
+	var out model.Essay
+	err := c.Call(MethodConvertNoteToEssay, IDParam{ID: noteID}, &out)
+	return out, err
+}
+
+func (c *Client) CreateEssay(in model.CreateEssayInput) (model.Essay, error) {
+	var out model.Essay
+	err := c.Call(MethodCreateEssay, in, &out)
+	return out, err
+}
+
+// UpdateEssay saves an essay's text; an essay changed since in.BaseRevision is an error.
+func (c *Client) UpdateEssay(in model.UpdateEssayInput) (model.Essay, error) {
+	var out model.UpdateEssayResult
+	if err := c.Call(MethodUpdateEssay, in, &out); err != nil {
+		return model.Essay{}, err
+	}
+	if out.Conflict {
+		return model.Essay{}, fmt.Errorf("随笔已被修改（当前 revision %d，提交基于 %d），请重新读取后再保存", out.Essay.Revision, in.BaseRevision)
+	}
+	return out.Essay, nil
+}
+
+func (c *Client) TogglePinEssay(id string) (model.Essay, error) {
+	var out model.Essay
+	err := c.Call(MethodTogglePinEssay, IDParam{ID: id}, &out)
+	return out, err
+}
+
+func (c *Client) DeleteEssay(id string) error {
+	return c.Call(MethodDeleteEssay, IDParam{ID: id}, nil)
+}
+
+func (c *Client) AddEssayMaterial(in model.AddEssayMaterialInput) (model.Essay, error) {
+	var out model.Essay
+	err := c.Call(MethodAddEssayMaterial, in, &out)
+	return out, err
+}
+
+func (c *Client) SetEssayMaterialUsed(in EssayMaterialUsedParam) (model.Essay, error) {
+	var out model.Essay
+	err := c.Call(MethodSetEssayMaterialUsed, in, &out)
+	return out, err
+}
+
 func (c *Client) UpsertTagReminder(in model.UpsertTagReminderInput) (model.TagReminder, error) {
 	var out model.TagReminder
 	err := c.Call(MethodUpsertTagReminder, in, &out)
@@ -436,6 +482,7 @@ type WorkspaceCounts struct {
 	Inspirations int `json:"inspirations"`
 	Diagrams     int `json:"diagrams"`
 	Prompts      int `json:"prompts"`
+	Essays       int `json:"essays"`
 	Reminders    int `json:"reminders"`
 }
 
@@ -534,6 +581,7 @@ func BuildTodayOverview(snap model.WorkspaceSnapshot, now time.Time) TodayOvervi
 			Inspirations: len(snap.Inspirations),
 			Diagrams:     diagrams,
 			Prompts:      len(snap.Prompts),
+			Essays:       len(snap.Essays),
 			Reminders:    len(snap.TagReminders),
 		},
 	}

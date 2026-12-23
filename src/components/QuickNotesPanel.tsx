@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import {
   ArrowRightCircle,
   Check,
+  PenLine,
   Pencil,
   Pin,
   Search,
@@ -30,6 +31,7 @@ interface QuickNotesPanelProps {
   onTogglePin: (noteId: string) => void;
   onDeleteNote: (noteId: string) => void;
   onConvertNote: (input: ConvertNoteInput) => Promise<void>;
+  onConvertToEssay: (noteId: string) => Promise<void>;
   onClickTag: (tag: string) => void;
 }
 
@@ -45,6 +47,7 @@ export function QuickNotesPanel({
   onTogglePin,
   onDeleteNote,
   onConvertNote,
+  onConvertToEssay,
   onClickTag,
 }: QuickNotesPanelProps) {
   const [content, setContent] = useState("");
@@ -171,7 +174,7 @@ export function QuickNotesPanel({
           </span>
         </div>
         <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-          随时记 · 可转任务
+          随时记 · 可转任务或随笔
         </span>
       </div>
 
@@ -326,6 +329,16 @@ export function QuickNotesPanel({
                     >
                       <ArrowRightCircle className="w-3 h-3" />
                       <span>转任务</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void onConvertToEssay(note.id)}
+                      className="btn btn-xs"
+                      style={{ color: "var(--accent-ink)" }}
+                      title="移到随笔，展开来写"
+                    >
+                      <PenLine className="w-3 h-3" />
+                      <span>转随笔</span>
                     </button>
                     <button
                       type="button"

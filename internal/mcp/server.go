@@ -138,7 +138,7 @@ func (s *Server) HandleMessage(raw []byte) *rpcResponse {
 					"name":    "schednautix",
 					"version": s.version,
 				},
-				"instructions": "SchedNautix (随身记) personal productivity workspace: manage daily color-block tasks, calendar DDLs & events, quick notes, inspirations & multi-figure architecture diagrams, reusable {{variable}} prompts, and tag reminders. Writes sync live with the desktop app when running.",
+				"instructions": "SchedNautix (随身记) personal productivity workspace: manage daily color-block tasks, calendar DDLs & events, quick notes, inspirations & multi-figure architecture diagrams, reusable {{variable}} prompts, long-form essays with loose materials, and tag reminders. Writes sync live with the desktop app when running.",
 			},
 		}
 

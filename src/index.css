@@ -857,6 +857,118 @@ textarea {
   overflow: hidden;
 }
 
+/* Essays: one readable column, the same for the title, the text and the reading view */
+.essay-page {
+  padding-inline: max(28px, calc((100% - 680px) / 2));
+}
+
+.essay-text,
+.essay-prose {
+  font-size: 15px;
+  line-height: 1.85;
+  color: var(--text-primary);
+}
+
+.essay-prose {
+  user-select: text;
+  overflow-wrap: break-word;
+}
+
+.essay-prose > * + * {
+  margin-top: 0.9em;
+}
+
+.essay-prose :is(h1, h2, h3, h4) {
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+
+.essay-prose > * + :is(h1, h2, h3, h4) {
+  margin-top: 1.6em;
+}
+
+.essay-prose h1 {
+  font-size: 21px;
+}
+
+.essay-prose h2 {
+  font-size: 18px;
+}
+
+.essay-prose h3 {
+  font-size: 16px;
+}
+
+.essay-prose blockquote {
+  padding-left: 14px;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-secondary);
+  white-space: pre-line;
+}
+
+.essay-prose li {
+  display: flex;
+  gap: 0.6em;
+}
+
+.essay-prose li > span:last-child {
+  min-width: 0;
+}
+
+.essay-prose li[data-checked] > span {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.essay-prose .essay-marker {
+  flex-shrink: 0;
+  min-width: 0.9em;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.essay-prose input[type="checkbox"] {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  margin-top: 0.5em;
+  accent-color: var(--accent-solid);
+  cursor: pointer;
+}
+
+.essay-prose a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.essay-prose code {
+  padding: 0.1em 0.35em;
+  border-radius: 5px;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.88em;
+  background: var(--bg-subtle);
+}
+
+.essay-prose pre {
+  padding: 12px 14px;
+  border-radius: 10px;
+  line-height: 1.6;
+  overflow-x: auto;
+  background: var(--bg-subtle);
+}
+
+.essay-prose pre code {
+  padding: 0;
+  background: none;
+}
+
+.essay-prose hr {
+  border: 0;
+  border-top: 1px solid var(--border-hairline);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .section-tab-thumb,
   .animate-fade-slide,

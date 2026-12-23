@@ -48,6 +48,13 @@ const (
 	MethodTogglePinPrompt         = "prompt.togglePin"
 	MethodRecordPromptUse         = "prompt.recordUse"
 	MethodDeletePrompt            = "prompt.delete"
+	MethodConvertNoteToEssay      = "note.toEssay"
+	MethodCreateEssay             = "essay.create"
+	MethodUpdateEssay             = "essay.update"
+	MethodTogglePinEssay          = "essay.togglePin"
+	MethodDeleteEssay             = "essay.delete"
+	MethodAddEssayMaterial        = "essay.addMaterial"
+	MethodSetEssayMaterialUsed    = "essay.setMaterialUsed"
 	MethodUpsertTagReminder       = "reminder.upsert"
 	MethodToggleTagReminder       = "reminder.toggle"
 	MethodDeleteTagReminder       = "reminder.delete"
@@ -81,6 +88,13 @@ type RolloverParam struct {
 type ToggleReminderParam struct {
 	ID      string `json:"id"`
 	Enabled bool   `json:"enabled"`
+}
+
+// EssayMaterialUsedParam marks one material of an essay as used or not.
+type EssayMaterialUsedParam struct {
+	EssayID    string `json:"essayId"`
+	MaterialID string `json:"materialId"`
+	Used       bool   `json:"used"`
 }
 
 // SaveDiagramFilesInput imports one or more local image files into a single diagram card.
@@ -374,6 +388,55 @@ func (s *Service) Dispatch(method string, raw json.RawMessage) (any, error) {
 			return nil, err
 		}
 		return map[string]bool{"deleted": true}, s.Store.DeletePrompt(in.ID)
+
+	case MethodConvertNoteToEssay:
+		var in IDParam
+		if err := decodeParams(raw, &in); err != nil {
+			return nil, err
+		}
+		return s.Store.ConvertNoteToEssay(in.ID)
+
+	case MethodCreateEssay:
+		var in model.CreateEssayInput
+		if err := decodeParams(raw, &in); err != nil {
+			return nil, err
+		}
+		return s.Store.CreateEssay(in)
+
+	case MethodUpdateEssay:
+		var in model.UpdateEssayInput
+		if err := decodeParams(raw, &in); err != nil {
+			return nil, err
+		}
+		return s.Store.UpdateEssay(in)
+
+	case MethodTogglePinEssay:
+		var in IDParam
+		if err := decodeParams(raw, &in); err != nil {
+			return nil, err
+		}
+		return s.Store.TogglePinEssay(in.ID)
+
+	case MethodDeleteEssay:
+		var in IDParam
+		if err := decodeParams(raw, &in); err != nil {
+			return nil, err
+		}
+		return map[string]bool{"deleted": true}, s.Store.DeleteEssay(in.ID)
+
+	case MethodAddEssayMaterial:
+		var in model.AddEssayMaterialInput
+		if err := decodeParams(raw, &in); err != nil {
+			return nil, err
+		}
+		return s.Store.AddEssayMaterial(in)
+
+	case MethodSetEssayMaterialUsed:
+		var in EssayMaterialUsedParam
+		if err := decodeParams(raw, &in); err != nil {
+			return nil, err
+		}
+		return s.Store.SetEssayMaterialUsed(in.EssayID, in.MaterialID, in.Used)
 
 	case MethodUpsertTagReminder:
 		var in model.UpsertTagReminderInput

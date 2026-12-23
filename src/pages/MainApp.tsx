@@ -45,12 +45,14 @@ import {
   shiftDateKey,
   todayKey,
 } from "../lib/dates";
+import { useEssayActions } from "../lib/useEssayActions";
 import { TopBar, type MainView } from "../components/TopBar";
 import { CalendarView } from "../components/CalendarView";
 import { TodayBar } from "../components/TodayBar";
 import { ColorBlockCard, type LayoutMode } from "../components/ColorBlockCard";
 import { QuickNotesPanel } from "../components/QuickNotesPanel";
 import { InspirationBoard } from "../components/InspirationBoard";
+import { EssayBoard } from "../components/EssayBoard";
 import { PromptLibrary } from "../components/PromptLibrary";
 import { BlockModal } from "../components/BlockModal";
 import { RemindersModal } from "../components/RemindersModal";
@@ -117,6 +119,7 @@ function loadStoredView(): MainView {
     const stored = window.localStorage.getItem(VIEW_STORAGE_KEY);
     return stored === "inspirations" ||
       stored === "calendar" ||
+      stored === "essays" ||
       stored === "prompts"
       ? stored
       : "tasks";
@@ -223,6 +226,8 @@ export function MainApp() {
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
+
+  const essayActions = useEssayActions(setWorkspace, pushToast);
 
   const themeMode = workspace?.settings.themeMode ?? "system";
   const layoutMode = normalizeLayout(workspace?.settings.blockLayout);
@@ -638,6 +643,10 @@ export function MainApp() {
       handleSelectDate(input.date);
     }
     pushToast({ title: "已将随手记转为色块任务" });
+  };
+
+  const handleConvertNoteToEssay = async (noteId: string) => {
+    if (await essayActions.convertNote(noteId)) handleChangeView("essays");
   };
 
   const handleAddCalendarTask = async (
@@ -1449,6 +1458,7 @@ export function MainApp() {
         onOpenNewPrompt={() => {
           setPromptCreateSignal((n) => n + 1);
         }}
+        onOpenNewEssay={() => void essayActions.startNew(workspace.essays)}
         onOpenReminders={() => setRemindersOpen(true)}
         onSummonQuickPanel={() => {
           if (inDesktopRuntime()) void AppService.showQuickPanel();
@@ -1468,6 +1478,14 @@ export function MainApp() {
           onDeleteMark={(id) => void handleDeleteDayMark(id)}
           onToggleTask={(id) => void handleToggleTask(id)}
           onOpenInTasks={handleOpenDayInTasks}
+        />
+      )}
+
+      {view === "essays" && (
+        <EssayBoard
+          essays={workspace.essays}
+          actions={essayActions}
+          onOpenLink={handleOpenLink}
         />
       )}
 
@@ -1743,6 +1761,7 @@ export function MainApp() {
           onTogglePin={(id) => void handleTogglePinNote(id)}
           onDeleteNote={(id) => void handleDeleteNote(id)}
           onConvertNote={handleConvertNote}
+          onConvertToEssay={handleConvertNoteToEssay}
           onClickTag={handleToggleTagFilter}
         />
       </div>

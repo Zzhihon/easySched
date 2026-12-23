@@ -8,6 +8,8 @@ import {
   Link2,
   ListTodo,
   NotebookPen,
+  PenLine,
+  Plus,
   SendHorizontal,
   Terminal,
   X,
@@ -25,6 +27,7 @@ import {
 } from "../lib/bridge";
 import { getPalette } from "../lib/colors";
 import { todayKey } from "../lib/dates";
+import { essayTitle, loadCurrentEssayId, sortEssays } from "../lib/essays";
 import {
   displayURL,
   extractClipboardImages,
@@ -32,7 +35,10 @@ import {
   readImageFileAsDataURL,
 } from "../lib/inspirations";
 
-type CaptureMode = "note" | "task" | "inspiration" | "prompt";
+type CaptureMode = "note" | "task" | "essay" | "inspiration" | "prompt";
+
+/** Chosen instead of an existing essay to start a new one. */
+const NEW_ESSAY = "new";
 
 const MODES: {
   key: CaptureMode;
@@ -54,6 +60,13 @@ const MODES: {
     Icon: ListTodo,
     placeholder: "输入今日任务… 支持 #标签与 #ddl（Enter 直接加入所选色块）",
     submitLabel: "加入今日色块",
+  },
+  {
+    key: "essay",
+    label: "随笔",
+    Icon: PenLine,
+    placeholder: "为正在写的随笔攒一点素材…（Enter 保存，Shift+Enter 换行）",
+    submitLabel: "存为素材",
   },
   {
     key: "inspiration",
@@ -90,6 +103,9 @@ export function QuickPanel() {
   const [text, setText] = useState("");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [selectedBlockId, setSelectedBlockId] = useState<string>("");
+  const [selectedEssayId, setSelectedEssayId] = useState(
+    () => loadCurrentEssayId() ?? "",
+  );
   const [reminderTime, setReminderTime] = useState<string>("");
   const [savedFlash, setSavedFlash] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -137,6 +153,8 @@ export function QuickPanel() {
 
     const offOpen = events.quickpanelOpened.on(() => {
       setSavedFlash(false);
+      // Ideas most likely belong to the essay last open in the main window.
+      setSelectedEssayId(loadCurrentEssayId() ?? "");
       sniffClipboard();
       window.setTimeout(() => {
         inputRef.current?.focus();
@@ -246,6 +264,15 @@ export function QuickPanel() {
             content: trimmed,
             tags: selectedTags,
           });
+        } else if (mode === "essay") {
+          if (targetEssay) {
+            await AppService.addEssayMaterial({
+              essayId: targetEssay.id,
+              content: trimmed,
+            });
+          } else {
+            await AppService.createEssay({ content: trimmed });
+          }
         } else if (mode === "note") {
           await AppService.createNote({
             content: trimmed,
@@ -274,6 +301,16 @@ export function QuickPanel() {
   };
 
   const activeMode = MODES.find((o) => o.key === mode) ?? MODES[0]!;
+  const essays = useMemo(
+    () => sortEssays(workspace?.essays ?? []),
+    [workspace?.essays],
+  );
+  const targetEssay =
+    selectedEssayId === NEW_ESSAY
+      ? undefined
+      : (essays.find((e) => e.id === selectedEssayId) ?? essays[0]);
+  const submitLabel =
+    mode === "essay" && !targetEssay ? "新建随笔" : activeMode.submitLabel;
   const blocks: ProjectBlock[] = [...(workspace?.blocks ?? [])].sort(
     (a, b) => a.order - b.order,
   );
@@ -591,6 +628,35 @@ export function QuickPanel() {
               </div>
             </div>
           </div>
+        ) : mode === "essay" ? (
+          <div className="pt-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 pr-3 [mask-image:linear-gradient(to_right,black_calc(100%-16px),transparent)]">
+            {[
+              // The target comes first, so it is never scrolled out of sight.
+              ...(targetEssay ? [targetEssay] : []),
+              ...essays.filter((e) => e !== targetEssay),
+            ]
+              .slice(0, 8)
+              .map((e) => (
+                <button
+                  key={e.id}
+                  type="button"
+                  aria-pressed={e === targetEssay}
+                  onClick={() => setSelectedEssayId(e.id)}
+                  className="chip shrink-0 !h-[22px] !text-[11px]"
+                >
+                  <span className="max-w-[150px] truncate">{essayTitle(e)}</span>
+                </button>
+              ))}
+            <button
+              type="button"
+              aria-pressed={!targetEssay}
+              onClick={() => setSelectedEssayId(NEW_ESSAY)}
+              className="chip shrink-0 !h-[22px] !text-[11px]"
+            >
+              <Plus className="w-3 h-3" />
+              <span>新随笔</span>
+            </button>
+          </div>
         ) : (
           suggestedTags.length > 0 && (
             <div className="pt-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 pr-3 [mask-image:linear-gradient(to_right,black_calc(100%-16px),transparent)]">
@@ -677,7 +743,11 @@ export function QuickPanel() {
                 <span>保存</span>
               </>
             ) : (
-              <span>支持 #标签与 ⌘V 贴图</span>
+              <span>
+                {mode === "essay"
+                  ? "先攒素材，写的时候再用"
+                  : "支持 #标签与 ⌘V 贴图"}
+              </span>
             )}
           </span>
         )}
@@ -698,7 +768,9 @@ export function QuickPanel() {
                   ? "已收藏"
                   : mode === "prompt"
                     ? "已存 Prompt"
-                    : "已记录"}
+                    : mode === "essay"
+                      ? "已存入随笔"
+                      : "已记录"}
             </span>
           </span>
         ) : (
@@ -714,7 +786,7 @@ export function QuickPanel() {
                 ? stagedImages.length > 1
                   ? `收入图解 (${stagedImages.length})`
                   : "收入图解"
-                : activeMode.submitLabel}
+                : submitLabel}
             </span>
           </button>
         )}

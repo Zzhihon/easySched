@@ -57,6 +57,15 @@ func (a *AppService) AddEssayMaterial(in model.AddEssayMaterialInput) (model.Ess
 	return st.AddEssayMaterial(in)
 }
 
+// UpdateEssayMaterial edits the content of an existing essay material.
+func (a *AppService) UpdateEssayMaterial(in model.UpdateEssayMaterialInput) (model.Essay, error) {
+	st, err := a.requireStore()
+	if err != nil {
+		return model.Essay{}, err
+	}
+	return st.UpdateEssayMaterial(in)
+}
+
 // SetEssayMaterialUsed marks a material as worked into the text, or not yet.
 func (a *AppService) SetEssayMaterialUsed(essayID string, materialID string, used bool) (model.Essay, error) {
 	st, err := a.requireStore()

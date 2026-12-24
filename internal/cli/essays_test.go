@@ -24,7 +24,11 @@ func TestEssayCommands(t *testing.T) {
 	if err := json.Unmarshal([]byte(run("add", "--title", "2026 年度总结", "开头", "--tag", "总结", "--json")), &e); err != nil {
 		t.Fatal(err)
 	}
-	run("add-material", "年度总结", "搬家那天的雨")
+	var withMat model.Essay
+	if err := json.Unmarshal([]byte(run("add-material", "年度总结", "搬家那天的雨", "--json")), &withMat); err != nil {
+		t.Fatal(err)
+	}
+	run("update-material", "年度总结", withMat.Materials[0].ID, "搬家那天下了一整天的雨")
 
 	file := filepath.Join(dir, "draft.md")
 	if err := os.WriteFile(file, []byte("## 一月\n重写后的正文"), 0o600); err != nil {
@@ -32,7 +36,7 @@ func TestEssayCommands(t *testing.T) {
 	}
 	run("update", e.ID, "--file", file)
 	got := run("get", "年度总结")
-	for _, want := range []string{"# 2026 年度总结", "重写后的正文", "[ ] 搬家那天的雨"} {
+	for _, want := range []string{"# 2026 年度总结", "重写后的正文", "[ ] 搬家那天下了一整天的雨"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}

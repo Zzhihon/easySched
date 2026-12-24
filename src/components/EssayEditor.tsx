@@ -314,6 +314,9 @@ export function EssayEditor({
         <EssayMaterials
           materials={essay.materials}
           onAdd={(content) => actions.addMaterial(essay.id, content)}
+          onUpdate={(id, content) =>
+            actions.updateMaterial(essay.id, id, content)
+          }
           onInsert={insertMaterial}
           onSetUsed={(id, used) =>
             void actions.setMaterialUsed(essay.id, id, used)

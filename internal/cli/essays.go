@@ -148,6 +148,25 @@ func (r *runner) cmdEssay(args []string) error {
 		r.out(e, func() { fmt.Fprintf(r.env.Stdout, "已存为「%s」的素材\n", workspace.EssayTitle(e)) })
 		return nil
 
+	case "update-material":
+		if len(rest) < 3 {
+			return errors.New("用法: schednautix essay update-material <id|标题> <materialId> <新内容>")
+		}
+		e, err := r.findEssay(rest[0])
+		if err != nil {
+			return err
+		}
+		e, err = r.client.UpdateEssayMaterial(model.UpdateEssayMaterialInput{
+			EssayID:    e.ID,
+			MaterialID: rest[1],
+			Content:    strings.Join(rest[2:], " "),
+		})
+		if err != nil {
+			return err
+		}
+		r.out(e, func() { fmt.Fprintf(r.env.Stdout, "已更新「%s」的素材 (%s)\n", workspace.EssayTitle(e), rest[1]) })
+		return nil
+
 	case "pin":
 		if len(rest) < 1 {
 			return errors.New("用法: schednautix essay pin <id>")
@@ -173,6 +192,6 @@ func (r *runner) cmdEssay(args []string) error {
 		return nil
 
 	default:
-		return fmt.Errorf("未知 essay 子命令 %q（支持: list, get, add, update, add-material, pin, delete）", sub)
+		return fmt.Errorf("未知 essay 子命令 %q（支持: list, get, add, update, add-material, update-material, pin, delete）", sub)
 	}
 }

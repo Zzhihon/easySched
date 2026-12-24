@@ -28,6 +28,7 @@ type EssayMethod =
   | "togglePinEssay"
   | "deleteEssay"
   | "addEssayMaterial"
+  | "updateEssayMaterial"
   | "setEssayMaterialUsed"
   | "deleteEssayMaterial"
   | "convertNoteToEssay"
@@ -113,6 +114,14 @@ function createPreviewBackend(setWorkspace: SetWorkspace): EssayBackend {
         updatedAt: createdAt,
       }));
     },
+    updateEssayMaterial: ({ essayId, materialId, content }) =>
+      change(essayId, (e) => ({
+        ...e,
+        materials: e.materials.map((m) =>
+          m.id === materialId ? { ...m, content } : m,
+        ),
+        updatedAt: new Date().toISOString(),
+      })),
     setEssayMaterialUsed: (essayId, materialId, used) =>
       change(essayId, (e) => ({
         ...e,
@@ -150,6 +159,11 @@ export interface EssayActions {
   togglePin: (id: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
   addMaterial: (essayId: string, content: string) => Promise<boolean>;
+  updateMaterial: (
+    essayId: string,
+    id: string,
+    content: string,
+  ) => Promise<boolean>;
   setMaterialUsed: (essayId: string, id: string, used: boolean) => Promise<void>;
   removeMaterial: (essayId: string, id: string) => Promise<void>;
   convertNote: (noteId: string) => Promise<boolean>;
@@ -236,6 +250,10 @@ export function useEssayActions(
       addMaterial: (essayId, content) =>
         attempt("保存素材失败", () =>
           backend.addEssayMaterial({ essayId, content }),
+        ),
+      updateMaterial: (essayId, id, content) =>
+        attempt("更新素材失败", () =>
+          backend.updateEssayMaterial({ essayId, materialId: id, content }),
         ),
       setMaterialUsed: (essayId, id, used) =>
         done(

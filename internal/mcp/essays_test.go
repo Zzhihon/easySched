@@ -12,6 +12,15 @@ func TestEssayTools(t *testing.T) {
 	id := created["id"].(string)
 	withMat := callToolJSON(t, srv, "add_essay_material", map[string]any{"essay": "年度总结", "content": "搬家"})
 	matID := withMat["materials"].([]any)[0].(map[string]any)["id"].(string)
+	editedMat := callToolJSON(t, srv, "update_essay_material", map[string]any{
+		"essay":      "年度总结",
+		"materialId": matID,
+		"content":    "搬家那天的雨",
+	})
+	if editedMat["materials"].([]any)[0].(map[string]any)["content"] != "搬家那天的雨" ||
+		editedMat["revision"] != created["revision"] {
+		t.Errorf("edited material: %+v", editedMat)
+	}
 
 	update := map[string]any{"id": id, "content": "二稿", "baseRevision": created["revision"], "usedMaterialIds": []string{matID}}
 	saved := callToolJSON(t, srv, "save_essay", update)

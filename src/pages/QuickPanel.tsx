@@ -51,28 +51,28 @@ const MODES: {
     key: "note",
     label: "随手记",
     Icon: NotebookPen,
-    placeholder: "随时记下想法或备忘… 支持 #标签（Enter 保存，Shift+Enter 换行）",
+    placeholder: "随时记下想法或备忘… 支持 #标签（Enter 换行，⌘↵ 保存）",
     submitLabel: "记入随手记",
   },
   {
     key: "task",
     label: "今日任务",
     Icon: ListTodo,
-    placeholder: "输入今日任务… 支持 #标签与 #ddl（Enter 直接加入所选色块）",
+    placeholder: "输入今日任务… 支持 #标签与 #ddl（⌘↵ 加入所选色块）",
     submitLabel: "加入今日色块",
   },
   {
     key: "essay",
     label: "随笔",
     Icon: PenLine,
-    placeholder: "为正在写的随笔攒一点素材…（Enter 保存，Shift+Enter 换行）",
+    placeholder: "为正在写的随笔攒一点素材…（Enter 换行，⌘↵ 保存）",
     submitLabel: "存为素材",
   },
   {
     key: "inspiration",
     label: "灵感",
     Icon: Lightbulb,
-    placeholder: "粘贴链接或直接 ⌘V 贴入架构图，可写备注与 #标签（Enter 收藏）",
+    placeholder: "粘贴链接或直接 ⌘V 贴入架构图，可写备注与 #标签（⌘↵ 收藏）",
     submitLabel: "收入灵感集",
   },
   {
@@ -423,7 +423,10 @@ export function QuickPanel() {
             onChange={(e) => setPromptTitle(e.target.value)}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
-              if (e.key === "Enter") {
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                void handleSubmit();
+              } else if (e.key === "Enter") {
                 e.preventDefault();
                 inputRef.current?.focus();
               } else if (e.key === "Tab" && !e.shiftKey) {
@@ -446,17 +449,7 @@ export function QuickPanel() {
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
-            if (mode === "prompt") {
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                e.preventDefault();
-                void handleSubmit();
-              } else if (e.key === "Tab" && !e.shiftKey) {
-                e.preventDefault();
-                setMode("note");
-              }
-              return;
-            }
-            if (e.key === "Enter" && !e.shiftKey) {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();
               void handleSubmit();
             } else if (e.key === "Tab" && !e.shiftKey) {
@@ -492,7 +485,7 @@ export function QuickPanel() {
           autoFocus
           placeholder={
             hasStagedImages
-              ? "为这组架构图写一句说明或 #标签（可继续 ⌘V 追加子图，Enter 一起保存）"
+              ? "为这组架构图写一句说明或 #标签（可继续 ⌘V 追加子图，⌘↵ 一起保存）"
               : activeMode.placeholder
           }
           className="flex-1 min-h-0 w-full text-[14px] leading-relaxed bg-transparent outline-none resize-none placeholder:text-[var(--text-muted)]"
@@ -737,18 +730,8 @@ export function QuickPanel() {
             <kbd className="kbd">Tab</kbd>
             <span>切换模式</span>
             <span className="opacity-45">·</span>
-            {mode === "prompt" ? (
-              <>
-                <kbd className="kbd">⌘↵</kbd>
-                <span>保存</span>
-              </>
-            ) : (
-              <span>
-                {mode === "essay"
-                  ? "先攒素材，写的时候再用"
-                  : "支持 #标签与 ⌘V 贴图"}
-              </span>
-            )}
+            <kbd className="kbd">⌘↵</kbd>
+            <span>保存</span>
           </span>
         )}
 

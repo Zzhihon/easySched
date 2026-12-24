@@ -1414,7 +1414,7 @@ func printUsage(w io.Writer) {
   note list|add|pin|to-task|to-essay|delete
   inspiration list|add|add-image|add-sub-images|delete   (别名: insp, diagram)
   prompt list|get|render|add|pin|delete
-  essay list|get|add|update|add-material|pin|delete
+  essay list|get|add|update|add-material|update-material|pin|delete
   reminder list|add|delete
   open [--date ...] [--tag ...]  唤起桌面端主窗口
   quick                          唤起全局悬浮速记框

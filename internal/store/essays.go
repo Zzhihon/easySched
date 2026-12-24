@@ -132,6 +132,26 @@ func (s *Store) AddEssayMaterial(in model.AddEssayMaterialInput) (model.Essay, e
 	})
 }
 
+// UpdateEssayMaterial edits one material's text without touching the essay's text or revision.
+func (s *Store) UpdateEssayMaterial(in model.UpdateEssayMaterialInput) (model.Essay, error) {
+	content := strings.TrimSpace(in.Content)
+	if content == "" {
+		return model.Essay{}, errors.New("素材内容不能为空")
+	}
+	return s.changeEssay(in.EssayID, func(e *model.Essay) error {
+		idx := materialIndex(*e, in.MaterialID)
+		if idx < 0 {
+			return errMaterialNotFound
+		}
+		if e.Materials[idx].Content == content {
+			return nil
+		}
+		e.Materials[idx].Content = content
+		e.UpdatedAt = s.now().Format(time.RFC3339)
+		return nil
+	})
+}
+
 // SetEssayMaterialUsed records whether a material has been worked into the text.
 func (s *Store) SetEssayMaterialUsed(essayID, materialID string, used bool) (model.Essay, error) {
 	return s.changeEssay(essayID, func(e *model.Essay) error {

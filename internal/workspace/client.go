@@ -341,6 +341,12 @@ func (c *Client) AddEssayMaterial(in model.AddEssayMaterialInput) (model.Essay, 
 	return out, err
 }
 
+func (c *Client) UpdateEssayMaterial(in model.UpdateEssayMaterialInput) (model.Essay, error) {
+	var out model.Essay
+	err := c.Call(MethodUpdateEssayMaterial, in, &out)
+	return out, err
+}
+
 func (c *Client) SetEssayMaterialUsed(in EssayMaterialUsedParam) (model.Essay, error) {
 	var out model.Essay
 	err := c.Call(MethodSetEssayMaterialUsed, in, &out)

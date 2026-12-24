@@ -70,6 +70,31 @@ func TestEssayMaterialsLeaveRevisionAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	matID := withMat.Materials[0].ID
+	edited, err := st.UpdateEssayMaterial(model.UpdateEssayMaterialInput{
+		EssayID:    e.ID,
+		MaterialID: matID,
+		Content:    " 补充后的灵感 ",
+	})
+	if err != nil || edited.Materials[0].Content != "补充后的灵感" {
+		t.Fatalf("update material: %+v %v", edited, err)
+	}
+	if edited.Revision != e.Revision {
+		t.Errorf("revision moved on material edit from %d to %d", e.Revision, edited.Revision)
+	}
+	if _, err := st.UpdateEssayMaterial(model.UpdateEssayMaterialInput{
+		EssayID:    e.ID,
+		MaterialID: matID,
+		Content:    "   ",
+	}); err == nil {
+		t.Error("empty material update accepted")
+	}
+	if _, err := st.UpdateEssayMaterial(model.UpdateEssayMaterialInput{
+		EssayID:    e.ID,
+		MaterialID: "mat_missing",
+		Content:    "x",
+	}); err == nil {
+		t.Error("missing material update accepted")
+	}
 	used, err := st.SetEssayMaterialUsed(e.ID, matID, true)
 	if err != nil || !used.Materials[0].Used {
 		t.Fatalf("mark used: %+v %v", used, err)

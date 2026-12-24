@@ -315,6 +315,12 @@ export interface UpdateEssayInput {
   baseRevision?: number;
 }
 
+export interface UpdateEssayMaterialInput {
+  essayId: string;
+  materialId: string;
+  content: string;
+}
+
 export interface UpdateEssayResult {
   essay: Essay;
   conflict: boolean;
@@ -584,6 +590,8 @@ export const AppService = {
   updateBlockLayout: bind<[BlockLayout], AppSettings>("AppService.UpdateBlockLayout", (layout: BlockLayout) => [layout]),
   /** UpdateEssay autosaves an essay; the result reports a conflict instead of overwriting newer text. */
   updateEssay: bind<[UpdateEssayInput], UpdateEssayResult>("AppService.UpdateEssay", (in_: UpdateEssayInput) => [in_]),
+  /** UpdateEssayMaterial edits the content of an existing essay material. */
+  updateEssayMaterial: bind<[UpdateEssayMaterialInput], Essay>("AppService.UpdateEssayMaterial", (in_: UpdateEssayMaterialInput) => [in_]),
   /** UpdateInspiration edits an inspiration's note, tags, pin and tried state. */
   updateInspiration: bind<[UpdateInspirationInput], Inspiration>("AppService.UpdateInspiration", (in_: UpdateInspirationInput) => [in_]),
   /** UpdateInspirationImage edits the optional caption of one sub-diagram. */

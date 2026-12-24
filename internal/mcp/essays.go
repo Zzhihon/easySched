@@ -173,6 +173,34 @@ func (s *Server) registerEssayTools() {
 	})
 
 	s.addTool(toolSchema{
+		Name:        "update_essay_material",
+		Description: "Edit an existing material's text beside an essay, without touching the essay's text or revision.",
+		InputSchema: objSchema(map[string]any{
+			"essay":      strProp("Essay ID, exact title, or a title fragment matching only one essay."),
+			"materialId": strProp("Material ID from get_essay."),
+			"content":    strProp("Replacement text for the material."),
+		}, "essay", "materialId", "content"),
+	}, func(raw json.RawMessage) (any, error) {
+		var args struct {
+			Essay      string `json:"essay"`
+			MaterialID string `json:"materialId"`
+			Content    string `json:"content"`
+		}
+		if err := decodeArgs(raw, &args); err != nil {
+			return nil, err
+		}
+		e, err := s.findEssay(args.Essay)
+		if err != nil {
+			return nil, err
+		}
+		return s.client.UpdateEssayMaterial(model.UpdateEssayMaterialInput{
+			EssayID:    e.ID,
+			MaterialID: args.MaterialID,
+			Content:    args.Content,
+		})
+	})
+
+	s.addTool(toolSchema{
 		Name:        "delete_essay",
 		Description: "Delete an essay and its materials by ID. This cannot be undone; only do so when the user explicitly asks.",
 		InputSchema: objSchema(map[string]any{

@@ -73,6 +73,7 @@ schednautix prompt add --title "Go 并发 Review" --tag Go --tag 评审 --desc "
 schednautix essay list --query 总结 --json
 schednautix essay get "2026 年度总结" --json
 schednautix essay add-material "2026 年度总结" "搬家那天下了一整天的雨" --json
+schednautix essay update-material "2026 年度总结" <materialId> "补充后的素材内容" --json
 schednautix essay add --title "读书笔记" --tag 阅读 --file /abs/draft.md --json
 schednautix essay update <essayId> --file /abs/revised.md --json   # replaces the whole text
 ```

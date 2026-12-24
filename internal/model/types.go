@@ -457,6 +457,13 @@ type AddEssayMaterialInput struct {
 	Content string `json:"content"`
 }
 
+// UpdateEssayMaterialInput edits an existing material beside an essay.
+type UpdateEssayMaterialInput struct {
+	EssayID    string `json:"essayId"`
+	MaterialID string `json:"materialId"`
+	Content    string `json:"content"`
+}
+
 // UpsertTagReminderInput creates or updates a tag reminder rule.
 type UpsertTagReminderInput struct {
 	ID           string     `json:"id,omitempty"`

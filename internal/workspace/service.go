@@ -54,6 +54,7 @@ const (
 	MethodTogglePinEssay          = "essay.togglePin"
 	MethodDeleteEssay             = "essay.delete"
 	MethodAddEssayMaterial        = "essay.addMaterial"
+	MethodUpdateEssayMaterial     = "essay.updateMaterial"
 	MethodSetEssayMaterialUsed    = "essay.setMaterialUsed"
 	MethodUpsertTagReminder       = "reminder.upsert"
 	MethodToggleTagReminder       = "reminder.toggle"
@@ -430,6 +431,13 @@ func (s *Service) Dispatch(method string, raw json.RawMessage) (any, error) {
 			return nil, err
 		}
 		return s.Store.AddEssayMaterial(in)
+
+	case MethodUpdateEssayMaterial:
+		var in model.UpdateEssayMaterialInput
+		if err := decodeParams(raw, &in); err != nil {
+			return nil, err
+		}
+		return s.Store.UpdateEssayMaterial(in)
 
 	case MethodSetEssayMaterialUsed:
 		var in EssayMaterialUsedParam
